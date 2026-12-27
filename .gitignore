@@ -1,0 +1,27 @@
+# أوزان النماذج: لا ترفعها إلى GitHub
+models/
+*.gguf
+*.onnx
+*.bin
+*.safetensors
+*.pt
+*.pth
+
+# بيانات المستخدم والكتب
+books/
+user_data/
+*.epub
+*.pdf
+backups/
+
+# بيئة Python
+.venv/
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+
+# أسرار
+.env
+*.key

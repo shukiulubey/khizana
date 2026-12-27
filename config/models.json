@@ -1,0 +1,39 @@
+{
+  "_comment": "تعريف النماذج. الأوزان لا تُرفع إلى GitHub. التنزيل عبر scripts/setup_models.py.",
+  "default_engine": "nuqta",
+  "run_mode": "cpu",
+  "engines": {
+    "nuqta": {
+      "type": "local_vlm",
+      "description": "دقة عالية للتشكيل والشعر والخط الحديث (Nuqta OCR)",
+      "source": "huggingface",
+      "repo_id": "SalahALHaismawi/Nuqta-Arabic-OCR-4B",
+      "variant": "4.75B",
+      "files_dir": "models/nuqta-4b",
+      "runtime": "llama-server",
+      "runtime_endpoint": "http://127.0.0.1:8080/v1",
+      "gpu_recommended": true,
+      "notes": "نسخة 0.89B أخف وتعمل على الهاتف؛ يجب التحقق من معرّف مستودعها قبل التنزيل."
+    },
+    "waraqa": {
+      "type": "local_onnx",
+      "description": "سريع وخفيف للكتب المطبوعة الطويلة والتراثية (CPU)",
+      "source": "pip",
+      "package": "waraqa",
+      "model_id": "v1",
+      "model_id_int8": "v1-int8",
+      "files_dir": "models/waraqa",
+      "runtime": "python",
+      "gpu_recommended": false
+    },
+    "mistral": {
+      "type": "cloud_api",
+      "description": "سحابي اختياري، يُفعَّل فقط عند السماح برفع الصفحات",
+      "enabled": false,
+      "api_key_env": "MISTRAL_API_KEY",
+      "endpoint": "https://api.mistral.ai/v1/ocr",
+      "requires_user_consent": true,
+      "gpu_recommended": false
+    }
+  }
+}
