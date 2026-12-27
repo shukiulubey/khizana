@@ -1,27 +1,31 @@
-# أوزان النماذج: لا ترفعها إلى GitHub
+# أوزان النماذج لا تُرفع إلى GitHub أبداً
 models/
 *.gguf
 *.onnx
-*.bin
 *.safetensors
 *.pt
-*.pth
+*.bin
 
-# بيانات المستخدم والكتب
+# كتب المستخدم وبياناته
 books/
-user_data/
+data/
 *.epub
 *.pdf
-backups/
-
-# بيئة Python
-.venv/
-__pycache__/
-*.pyc
-
-# Node
-node_modules/
+!tests/fixtures/*
 
 # أسرار
 .env
 *.key
+*.keystore
+*.jks
+
+# ناتج البناء
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+app/dist/
+app/public/pdfjs/
+app/android/
+desktop/release/
+desktop/web/

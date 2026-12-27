@@ -1,0 +1,6 @@
+{
+  "appId": "app.khizana.reader",
+  "appName": "خِزانة",
+  "webDir": "dist",
+  "server": { "androidScheme": "http", "cleartext": true }
+}

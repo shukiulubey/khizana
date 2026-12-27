@@ -1,0 +1,50 @@
+# GitHub هنا يبني ملفات التثبيت فقط. لا يشغّل نماذج OCR
+name: build
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pip install -r requirements.txt pytest playwright && playwright install --with-deps chromium
+      - run: npm ci && npm test && npm run build
+        working-directory: app
+      - run: pytest -q tests && python tests/e2e.py shots
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: app/dist }
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci && npm run android
+        working-directory: app
+      - run: ./gradlew assembleDebug
+        working-directory: app/android
+      - uses: actions/upload-artifact@v4
+        with: { name: android-apk, path: app/android/app/build/outputs/apk/debug/*.apk }
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npm run build
+        working-directory: app
+      - run: npm ci && npm run dist
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-installer, path: desktop/release/*.exe }

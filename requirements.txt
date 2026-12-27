@@ -1,0 +1,4 @@
+waraqa==0.1.2
+huggingface-hub
+pillow
+psutil
