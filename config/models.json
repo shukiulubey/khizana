@@ -8,29 +8,56 @@
   },
   "engines": {
     "waraqa": {
-      "version": "v1",
-      "dir": "models/waraqa",
+      "dir": "~/.khizana/models/waraqa",
       "license": "Apache-2.0",
       "source": "https://huggingface.co/ieasybooks-org/waraqa",
-      "reader": {
-        "file": "models/turath-h96.onnx",
-        "url": "https://github.com/Manny8777/waraqa-turath-h96/releases/download/v0.1.0/waraqa-turath-h96.onnx",
-        "sha256": "5a84172cbf9b84e00cc22d4b7093ff8966c47f1cb33366a3ba78632f08bf8982",
-        "license": "Apache-2.0"
-      },
-      "detector": {
-        "file": "book/lines-v6.onnx",
-        "url": "https://files.pythonhosted.org/packages/95/6b/9867b4316ef83931a631470c9a79145a4f1206866085363b012b7bf58c75/rapidocr-3.10.1-py3-none-any.whl",
-        "inside": "rapidocr/models/PP-OCRv6_det_small.onnx",
-        "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
-        "license": "Apache-2.0",
-        "long_side": 1600
-      }
+      "long_side": 1600,
+      "files": [
+        {
+          "file": "models/turath-h96.onnx",
+          "url": "https://github.com/Manny8777/waraqa-turath-h96/releases/download/v0.1.0/waraqa-turath-h96.onnx",
+          "sha256": "5a84172cbf9b84e00cc22d4b7093ff8966c47f1cb33366a3ba78632f08bf8982",
+          "size": 67213910
+        },
+        {
+          "file": "book/lines-v6.onnx",
+          "url": "https://files.pythonhosted.org/packages/95/6b/9867b4316ef83931a631470c9a79145a4f1206866085363b012b7bf58c75/rapidocr-3.10.1-py3-none-any.whl",
+          "inside": "rapidocr/models/PP-OCRv6_det_small.onnx",
+          "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+          "size": 27292350
+        },
+        {
+          "file": "book/layout.onnx",
+          "url": "https://huggingface.co/ieasybooks-org/waraqa/resolve/6b7b57c6ce46d284612b5995106e5c7d3964c816/book/layout.onnx",
+          "sha256": "5ce841cb310364d095f77e3093f5c105f87ee31292b3699cc8827713740b399e",
+          "size": 171773250
+        },
+        {
+          "file": "book/couplets.onnx",
+          "url": "https://huggingface.co/ieasybooks-org/waraqa/resolve/6b7b57c6ce46d284612b5995106e5c7d3964c816/book/couplets.onnx",
+          "sha256": "dde9a28ca81d40702cce02293f76321425727a976eb74cddb74b15693f649139",
+          "size": 7650000
+        },
+        {
+          "file": "book/english.onnx",
+          "url": "https://huggingface.co/ieasybooks-org/waraqa/resolve/6b7b57c6ce46d284612b5995106e5c7d3964c816/book/english.onnx",
+          "sha256": "4fe33db7096d5f684c4432f857f395c82a6cdfae783bee493aff207ee1e888fb",
+          "size": 7851242,
+          "optional": true
+        },
+        {
+          "file": "book/tables.onnx",
+          "url": "https://huggingface.co/ieasybooks-org/waraqa/resolve/6b7b57c6ce46d284612b5995106e5c7d3964c816/book/tables.onnx",
+          "sha256": "d57a942af6a2f57d6a4a0372573c696a2379bf5857c45e2ac69993f3b334514b",
+          "size": 7758305,
+          "optional": true
+        }
+      ]
     },
     "nuqta": {
       "endpoint": "http://127.0.0.1:8080/v1",
       "model": "nuqta",
-      "dir": "models/nuqta",
+      "dir": "~/.khizana/models/nuqta",
       "license": "Apache-2.0",
       "profiles": {
         "cpu": {

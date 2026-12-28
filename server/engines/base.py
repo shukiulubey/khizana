@@ -30,6 +30,9 @@ class OCREngine(ABC):
     def check(self) -> str | None:
         """None إن كان جاهزاً، وإلا سبب عدم الجاهزية. يجب أن يكون سريعاً."""
 
+    def prepare(self) -> None:
+        """تجهيز ما ينقص في الخلفية عند بدء الخدمة، كتنزيل النموذج."""
+
     @abstractmethod
     def recognize(self, image: Image.Image) -> PageText: ...
 

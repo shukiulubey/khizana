@@ -10,7 +10,7 @@ import re
 import numpy as np
 from PIL import Image
 
-from ..config import ROOT
+from ..models import ModelStore
 from .base import EngineUnavailable, OCREngine, PageText
 from .page_lines import PageLines, remove_rules
 
@@ -20,7 +20,6 @@ TYPES = {
 }
 NUMBERED = re.compile(r"^[0-9٠-٩۰-۹]{1,4}\s*[\u0620-\u064a]")  # «٥٢ ذكر مآثر الملك»: سطر فهرس رقمه في أوله
 SKIP = {"header", "pagenum", "figure_text", "other"}
-REQUIRED = ("book/layout.onnx", "book/couplets.onnx")
 MAX_SIDE = 2200  # حد waraqa نفسه: يكفي للتشكيل، وما فوقه بطء بلا فائدة
 
 
@@ -29,16 +28,17 @@ class WaraqaEngine(OCREngine):
 
     def __init__(self, spec, cfg):
         super().__init__(spec, cfg)
-        self.dir = ROOT / spec["dir"]
+        self.store = ModelStore(spec)
+        self.dir = self.store.dest
         self._models = None
 
     def check(self):
         if importlib.util.find_spec("waraqa") is None:
             return "حزمة waraqa غير مثبتة. شغّل ملف البدء start مرة أخرى."
-        need = (self.spec["reader"]["file"], self.spec["detector"]["file"], *REQUIRED)
-        if any(not (self.dir / f).exists() for f in need):
-            return "نموذج waraqa غير منزّل. شغّل: python scripts/setup_models.py"
-        return None
+        return self.store.reason()
+
+    def prepare(self):
+        self.store.start()
 
     def recognize(self, image: Image.Image) -> PageText:
         from waraqa.book.analyze import analyze_page
@@ -61,12 +61,12 @@ class WaraqaEngine(OCREngine):
         def path(name, optional=False):
             return None if optional and not (self.dir / name).exists() else str(self.dir / name)
 
-        threads, detector = self.cfg["power"]["threads"], self.spec["detector"]
+        threads, lines = self.cfg["power"]["threads"], path("book/lines-v6.onnx")
         models = load_models_from_paths(ModelPaths(
-            reader=path(self.spec["reader"]["file"]), lines=path(detector["file"]), layout=path("book/layout.onnx"),
+            reader=path("models/turath-h96.onnx"), lines=lines, layout=path("book/layout.onnx"),
             couplets=path("book/couplets.onnx"), english=path("book/english.onnx", True),
             tables=path("book/tables.onnx", True)), threads=threads)
-        models.lines = PageLines(TextLineDetector(path(detector["file"]), DBSettings(detector["long_side"]), threads))
+        models.lines = PageLines(TextLineDetector(lines, DBSettings(self.spec["long_side"]), threads))
         return models
 
     def close(self):

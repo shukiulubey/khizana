@@ -11,7 +11,7 @@
 - ويندوز: انقر مرتين على `start.bat`
 - ماك ولينكس: `./start.sh`
 
-أول تشغيل ينزّل المكتبات ونماذج waraqa (نحو 300 ميغابايت). بقية التفاصيل في [docs/guide.md](docs/guide.md)، والمعمارية في [docs/architecture.md](docs/architecture.md).
+أول تشغيل ينزّل المكتبات، ثم ينزّل نماذج waraqa في الخلفية (نحو 290 ميغابايت). بقية التفاصيل في [docs/guide.md](docs/guide.md)، والمعمارية في [docs/architecture.md](docs/architecture.md).
 
 ## للمطوّر
 

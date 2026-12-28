@@ -106,6 +106,7 @@ async function settingsPage() {
       const st = await status()
       engines.replaceChildren(...Object.entries(st.engines).map(([n, e]) => h('div', { class: e.ready ? 'ok' : 'off' }, h('strong', {}, n), h('span', {}, e.ready ? 'جاهز' : e.reason))),
         st.paused ? h('p', {}, 'المعالجة متوقفة مؤقتاً حتى يُوصل الشاحن.') : '')
+      if (!st.engines.waraqa.ready) setTimeout(() => engines.isConnected && check(), 3000) // نتابع تقدم التنزيل
     } catch (e) { engines.replaceChildren(h('div', { class: 'off' }, h('span', {}, e.message))) }
   }
   check()

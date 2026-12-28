@@ -1,7 +1,6 @@
 waraqa==0.1.2
 huggingface-hub
 pillow
-httpx
 numpy
 opencv-python-headless
 psutil

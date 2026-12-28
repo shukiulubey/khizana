@@ -145,6 +145,11 @@ def make_handler(processor: Processor, token: str, dist: Path = DIST):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    # في ويندوز يسمح هذا الخيار لنسختين بالمنفذ نفسه، فيجيب التطبيقَ برنامجٌ قديم دون أن يُلاحظ
+    allow_reuse_address = sys.platform != "win32"
+
+
 def lan_ip() -> str:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
@@ -166,8 +171,15 @@ def main():
 
     lower_priority()
     token = get_token()
-    processor = Processor(load_config()).start()
-    httpd = ThreadingHTTPServer(("0.0.0.0" if args.lan else "127.0.0.1", args.port), make_handler(processor, token))
+    processor = Processor(load_config())
+    try:
+        httpd = Server(("0.0.0.0" if args.lan else "127.0.0.1", args.port), make_handler(processor, token))
+    except OSError:
+        sys.exit("نسخة أخرى من الخدمة تعمل الآن. أغلق نافذتها السوداء، ثم أعد التشغيل.\n"
+                 "Another copy is already running. Close its window, then start again.")
+    processor.start()
+    for engine in processor.engines.values():
+        engine.prepare()
     url = f"http://127.0.0.1:{args.port}/"
     print(f"الخدمة تعمل: {url}")
     print(f"رمز الربط: {token}")

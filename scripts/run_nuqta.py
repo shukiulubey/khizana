@@ -9,11 +9,12 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from server.config import load_config  # noqa: E402
+from server.models import model_dir  # noqa: E402
 
 
 def command(cfg):
     spec = cfg["engines"]["nuqta"]
-    prof, folder = spec["profiles"][cfg["profile"]], ROOT / spec["dir"]
+    prof, folder = spec["profiles"][cfg["profile"]], model_dir(spec)
     cmd = ["llama-server", "-m", str(folder / prof["model_file"]), "--mmproj", str(folder / prof["mmproj_file"]),
            "-c", "8192", "--image-max-tokens", "4096", "--temp", "0",
            "--host", "127.0.0.1", "--port", str(urlsplit(spec["endpoint"]).port or 8080)]

@@ -8,7 +8,7 @@ cd /d "%~dp0"
 set "VPY=.venv\Scripts\python.exe"
 
 if not exist "%VPY%" goto install
-"%VPY%" -c "import waraqa, onnxruntime, psutil" >nul 2>nul
+"%VPY%" -c "import waraqa, onnxruntime, psutil, cv2, PIL" >nul 2>nul
 if not errorlevel 1 goto ready
 
 :install
@@ -40,8 +40,8 @@ call npm ci && call npm run build
 popd
 
 :model
-echo [3/3] Checking text extraction models (first download is about 300 MB)...
-"%VPY%" scripts\setup_models.py
+echo [3/3] Starting. The app opens in your browser.
+echo The text extraction model (about 290 MB) downloads in the background the first time.
 
 :run
 "%VPY%" -m server %*
