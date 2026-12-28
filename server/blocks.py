@@ -1,7 +1,7 @@
 """
 تمثيل موحّد لنص الصفحة: قائمة «كتل» يفهمها التطبيق أياً كان المحرك.
 
-أنواع الكتل: heading, text, matn, sharh, margin, footnote, caption, verse, table, code
+أنواع الكتل: heading, text, matn, sharh, margin, footnote, caption, verse, table, code, entry (سطر فهرس)
 """
 from __future__ import annotations
 
@@ -110,6 +110,8 @@ def plain_text(blocks: list[dict]) -> str:
             out.append("    ".join(h for h in b["halves"] if h))
         elif b["type"] == "table":
             out.append("\n".join("\t".join(r) for r in b["rows"]))
+        elif b["type"] == "entry":
+            out.append(f"{b['text']}\t{b['page']}")
         else:
             out.append(b["text"])
     return "\n".join(out)

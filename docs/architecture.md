@@ -28,6 +28,7 @@
 | `app/src/ocr.js` | الاتصال بالخدمة، ومعالجة الكتاب كاملاً |
 | `app/src/library.js`، `db.js` | إضافة الكتب وتخزينها على الجهاز (IndexedDB) |
 | `server/engines/base.py` | العقد الموحد `OCREngine` |
+| `server/engines/page_lines.py` | حذف إطارات الطبعات القديمة، وفصل الأعمدة، واستعادة الأسطر الساقطة |
 | `server/blocks.py` | الشكل الموحد للنص: عنوان، فقرة، بيت، جدول، حاشية… |
 | `server/review.py` | التصنيف وحالات المراجعة |
 | `server/jobs.py` | الطابور وحماية الجهاز واختيار المحرك |

@@ -11,7 +11,7 @@
 - ويندوز: انقر مرتين على `start.bat`
 - ماك ولينكس: `./start.sh`
 
-أول تشغيل ينزّل المكتبات ونموذج waraqa (نحو 224 ميغابايت). بقية التفاصيل في [docs/guide.md](docs/guide.md)، والمعمارية في [docs/architecture.md](docs/architecture.md).
+أول تشغيل ينزّل المكتبات ونماذج waraqa (نحو 300 ميغابايت). بقية التفاصيل في [docs/guide.md](docs/guide.md)، والمعمارية في [docs/architecture.md](docs/architecture.md).
 
 ## للمطوّر
 
@@ -25,4 +25,4 @@ python tests/e2e.py shots            # التطبيق كاملاً في متصف
 
 ## المكونات الخارجية
 
-foliate-js (MIT)، PDF.js (Apache-2.0)، waraqa (Apache-2.0)، nuqta (Apache-2.0)، خطوط أميري وشهرزاد ونوتو نسخ وIBM Plex (OFL).
+foliate-js (MIT)، PDF.js (Apache-2.0)، waraqa وwaraqa-turath-h96 وPP-OCRv6 (Apache-2.0)، nuqta (Apache-2.0)، خطوط أميري وشهرزاد ونوتو نسخ وIBM Plex (OFL).

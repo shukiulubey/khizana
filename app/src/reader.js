@@ -235,6 +235,7 @@ async function scanController({ book, blobs, stage, shell, moved, key, startPage
   const block = b => b.type === 'verse'
     ? h('div', { class: 'verse' }, b.halves.map(x => h('span', {}, x)))
     : b.type === 'table' ? h('div', { class: 'table' }, h('table', {}, b.rows.map(r => h('tr', {}, r.map(c => h('td', {}, c))))))
+      : b.type === 'entry' ? h('div', { class: 'entry' }, h('span', {}, b.text), h('span', {}, b.page))
       : h(b.type === 'heading' ? 'h3' : 'p', { class: b.type }, b.text)
 
   async function saveReview(text) {
@@ -329,7 +330,7 @@ async function scanController({ book, blobs, stage, shell, moved, key, startPage
   return ctl
 }
 
-const KNOWN = new Set(['heading', 'text', 'matn', 'sharh', 'margin', 'footnote', 'caption', 'verse', 'table', 'code'])
+const KNOWN = new Set(['heading', 'text', 'matn', 'sharh', 'margin', 'footnote', 'caption', 'verse', 'table', 'code', 'entry'])
 const str = x => typeof x === 'string' ? x : ''
 /** يفحص الملف حقلاً حقلاً، ولا يستبدل صفحة راجعها القارئ */
 async function importOcr(book, file, count) {
@@ -339,7 +340,8 @@ async function importOcr(book, file, count) {
   for (const p of file.pages) {
     if (!Number.isInteger(p.page) || p.page < 1 || mine.get(p.page)?.status === 'reviewed') continue
     const blocks = p.blocks.filter(b => KNOWN.has(b.type)).map(b => b.type === 'verse' ? { type: 'verse', halves: b.halves.map(str) }
-      : b.type === 'table' ? { type: 'table', rows: b.rows.map(r => r.map(str)) } : { type: b.type, text: str(b.text) })
+      : b.type === 'table' ? { type: 'table', rows: b.rows.map(r => r.map(str)) }
+      : b.type === 'entry' ? { type: 'entry', text: str(b.text), page: str(b.page) } : { type: b.type, text: str(b.text) })
     const flags = p.flags.filter(f => f in FLAGS && f !== 'manuscript')
     const own = p.book === book.id && p.status === 'reviewed' // نسخة صدّرها القارئ نفسه
     const status = own ? 'reviewed' : book.manuscript ? 'unverified_manuscript' : flags.length ? 'to_check' : 'auto'

@@ -40,8 +40,7 @@ call npm ci && call npm run build
 popd
 
 :model
-if exist models\waraqa\models\v1.onnx goto run
-echo [3/3] Downloading the text extraction model (about 224 MB)...
+echo [3/3] Checking text extraction models (first download is about 300 MB)...
 "%VPY%" scripts\setup_models.py
 
 :run

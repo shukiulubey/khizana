@@ -107,6 +107,8 @@ def test_waraqa_page_conversion():
     assert out.lines[1] == {"text": "باب", "box": [0, 0.1, 1, 0.15]}
     page.rotation = 90
     assert page_to_text(page).lines == []
+    toc = Page("p", 100, 200, [ln(0, "باب الطهارة", start=True), ln(0, "١٢")], [0, 1], [], [], entries=[(0, 1)])
+    assert page_to_text(toc).blocks == [{"type": "entry", "text": "باب الطهارة", "page": "١٢"}]
 
 
 # --- nuqta على خادم وهمي متوافق مع OpenAI ---

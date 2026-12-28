@@ -2,15 +2,17 @@
 """
 تنزيل النماذج من Hugging Face إلى مجلد models/ (لا يُرفع إلى GitHub).
 
-    python scripts/setup_models.py                         waraqa فقط (نحو 224 ميغابايت)
+    python scripts/setup_models.py                         waraqa فقط (نحو 300 ميغابايت). لا يعيد تنزيل الموجود
     python scripts/setup_models.py --engine nuqta          نسخة 0.8B للمعالج (نحو 765 ميغابايت)
     python scripts/setup_models.py --engine nuqta --profile gpu   نسخة 4B لكرت الشاشة (نحو 3.6 غيغابايت)
     أضف --dry-run لرؤية ما سيُنزّل دون تنزيله
 """
 import argparse
+import hashlib
+import io
 import json
-import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -18,21 +20,46 @@ sys.path.insert(0, str(ROOT))
 from server.config import load_config  # noqa: E402
 
 
+def fetch(item, dest):
+    """ينزّل ملفاً، ويرفضه إن لم تطابق بصمته النسخة التي اختبرناها."""
+    out = dest / item["file"]
+    if out.exists():
+        return
+    import httpx
+
+    print(f"  {item['file']}")
+    data = bytearray()
+    with httpx.stream("GET", item["url"], follow_redirects=True, timeout=60) as r:
+        r.raise_for_status()
+        for part in r.iter_bytes():
+            data += part
+    if "inside" in item:
+        data = zipfile.ZipFile(io.BytesIO(data)).read(item["inside"])
+    if hashlib.sha256(data).hexdigest() != item["sha256"]:
+        raise RuntimeError("بصمة الملف لا تطابق المتوقع")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".part")
+    tmp.write_bytes(data)
+    tmp.replace(out)
+
+
 def setup_waraqa(spec, dry):
     dest = ROOT / spec["dir"]
-    print(f"waraqa {spec['version']} -> {dest}")
+    print(f"waraqa -> {dest}")
     if dry:
         return
-    from waraqa.book import resolve_model_paths
+    for item in (spec["reader"], spec["detector"]):
+        fetch(item, dest)
+    from huggingface_hub import hf_hub_download
 
-    p = resolve_model_paths(version=spec["version"], model_dir=dest)
-    files = {f"models/{spec['version']}.onnx": p.reader, "book/lines.onnx": p.lines, "book/layout.onnx": p.layout,
-             "book/couplets.onnx": p.couplets, "book/english.onnx": p.english, "book/tables.onnx": p.tables}
-    for name, src in files.items():
-        out = dest / name
-        if src and Path(src).resolve() != out.resolve():
-            out.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, out)
+    for name, needed in (("layout", True), ("couplets", True), ("english", False), ("tables", False)):
+        if (dest / f"book/{name}.onnx").exists():
+            continue
+        try:
+            hf_hub_download("ieasybooks-org/waraqa", f"book/{name}.onnx", local_dir=dest)
+        except Exception:
+            if needed:
+                raise
 
 
 def setup_nuqta(spec, profile, dry):

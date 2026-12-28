@@ -11,7 +11,21 @@
       "version": "v1",
       "dir": "models/waraqa",
       "license": "Apache-2.0",
-      "source": "https://huggingface.co/ieasybooks-org/waraqa"
+      "source": "https://huggingface.co/ieasybooks-org/waraqa",
+      "reader": {
+        "file": "models/turath-h96.onnx",
+        "url": "https://github.com/Manny8777/waraqa-turath-h96/releases/download/v0.1.0/waraqa-turath-h96.onnx",
+        "sha256": "5a84172cbf9b84e00cc22d4b7093ff8966c47f1cb33366a3ba78632f08bf8982",
+        "license": "Apache-2.0"
+      },
+      "detector": {
+        "file": "book/lines-v6.onnx",
+        "url": "https://files.pythonhosted.org/packages/95/6b/9867b4316ef83931a631470c9a79145a4f1206866085363b012b7bf58c75/rapidocr-3.10.1-py3-none-any.whl",
+        "inside": "rapidocr/models/PP-OCRv6_det_small.onnx",
+        "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+        "license": "Apache-2.0",
+        "long_side": 1600
+      }
     },
     "nuqta": {
       "endpoint": "http://127.0.0.1:8080/v1",

@@ -173,3 +173,4 @@ legend{padding:0 0 .4rem;color:var(--soft);font-size:.9rem}
   nav{gap:0 1rem}
 }
 @media(prefers-reduced-motion:no-preference){.book .icon,button{transition:background .15s,border-color .15s,opacity .15s}}
+.entry{display:flex;justify-content:space-between;gap:1.5em;border-bottom:1px dotted var(--line)}

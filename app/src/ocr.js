@@ -46,7 +46,7 @@ export async function recognize(book, n, source, { batch = false, signal } = {})
 }
 
 export const plain = p => p.edited ?? p.blocks.map(b =>
-  b.type === 'verse' ? b.halves.join('    ') : b.type === 'table' ? b.rows.map(r => r.join('\t')).join('\n') : b.text).join('\n')
+  b.type === 'verse' ? b.halves.join('    ') : b.type === 'table' ? b.rows.map(r => r.join('\t')).join('\n') : b.type === 'entry' ? `${b.text}\t${b.page}` : b.text).join('\n')
 
 // معالجة الكتاب كاملاً في الخلفية. تبقى تعمل عند التنقل داخل التطبيق، وتكمل من حيث توقفت
 export const batch = Object.assign(new EventTarget(), {

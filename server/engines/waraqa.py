@@ -1,19 +1,25 @@
-"""waraqa: محلي خفيف على المعالج. نستعمل محلل الصفحات الكامل لا قارئ السطر الواحد."""
+"""
+waraqa: محلي خفيف على المعالج. تحليل الصفحة من waraqa نفسه، مع تبديلين أثبتهما القياس على طبعة بولاق:
+قارئ أسطر مدرّب على المطبوع التراثي (turath-h96)، وكاشف أسطر أحدث يسبقه حذف خطوط الإطار.
+"""
 from __future__ import annotations
 
 import importlib.util
 
+import numpy as np
 from PIL import Image
 
 from ..config import ROOT
 from .base import EngineUnavailable, OCREngine, PageText
+from .page_lines import PageLines, remove_rules
 
 TYPES = {
     "heading": "heading", "matn": "matn", "sharh": "sharh", "marginalia": "margin",
     "footnote": "footnote", "caption": "caption", "code": "code",
 }
 SKIP = {"header", "pagenum", "figure_text", "other"}
-REQUIRED = ("book/lines.onnx", "book/layout.onnx", "book/couplets.onnx")
+REQUIRED = ("book/layout.onnx", "book/couplets.onnx")
+MAX_SIDE = 2200  # حد waraqa نفسه: يكفي للتشكيل، وما فوقه بطء بلا فائدة
 
 
 class WaraqaEngine(OCREngine):
@@ -27,26 +33,39 @@ class WaraqaEngine(OCREngine):
     def check(self):
         if importlib.util.find_spec("waraqa") is None:
             return "حزمة waraqa غير مثبتة. شغّل ملف البدء start مرة أخرى."
-        need = (f"models/{self.spec['version']}.onnx", *REQUIRED)
+        need = (self.spec["reader"]["file"], self.spec["detector"]["file"], *REQUIRED)
         if any(not (self.dir / f).exists() for f in need):
             return "نموذج waraqa غير منزّل. شغّل: python scripts/setup_models.py"
         return None
 
     def recognize(self, image: Image.Image) -> PageText:
         from waraqa.book.analyze import analyze_page
+        from waraqa.ocr import to_luma_image
 
         if self._models is None:
             if reason := self.check():
                 raise EngineUnavailable(reason)
-            from waraqa.book import load_models
+            self._models = self._load()
+        page = to_luma_image(image)
+        page.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
+        gray, rules = remove_rules(np.asarray(page))
+        self._models.lines.start_page(gray.shape, rules)
+        return page_to_text(analyze_page(self._models, "page", Image.fromarray(gray)).page)
 
-            self._models = load_models(
-                version=self.spec["version"],
-                model_dir=self.dir,
-                english=(self.dir / "book/english.onnx").exists(),
-                threads=self.cfg["power"]["threads"],
-            )
-        return page_to_text(analyze_page(self._models, "page", image).page)
+    def _load(self):
+        from waraqa.book.convert import ModelPaths, load_models_from_paths
+        from waraqa.book.text_lines import DBSettings, TextLineDetector
+
+        def path(name, optional=False):
+            return None if optional and not (self.dir / name).exists() else str(self.dir / name)
+
+        threads, detector = self.cfg["power"]["threads"], self.spec["detector"]
+        models = load_models_from_paths(ModelPaths(
+            reader=path(self.spec["reader"]["file"]), lines=path(detector["file"]), layout=path("book/layout.onnx"),
+            couplets=path("book/couplets.onnx"), english=path("book/english.onnx", True),
+            tables=path("book/tables.onnx", True)), threads=threads)
+        models.lines = PageLines(TextLineDetector(path(detector["file"]), DBSettings(detector["long_side"]), threads))
+        return models
 
     def close(self):
         self._models = None
@@ -58,6 +77,9 @@ def page_to_text(page) -> PageText:
     tables = [a for a in page.assets if a.label == "table" and any(c.strip() for r in a.cells for c in r)]
     blocks: list[dict] = []
     done_pairs = set()
+    # فهرس المحتويات: العنوان ورقم صفحته سطران عند waraqa، ونعرضهما صفاً واحداً
+    number_of = dict(page.entries)
+    numbers = set(number_of.values())
 
     def add_tables(before_y=None):
         while tables and (before_y is None or tables[0].box[1] < before_y):
@@ -68,7 +90,7 @@ def page_to_text(page) -> PageText:
     for i in order:
         line = page.lines[i]
         role, text = str(line.role), line.text.strip()
-        if role in SKIP or not text:
+        if i in numbers or role in SKIP or not text:
             continue
         if role == "table":
             if page.assets and any(a.label == "table" and a.cells for a in page.assets):
@@ -83,6 +105,10 @@ def page_to_text(page) -> PageText:
             continue
         if role == "poetry":
             blocks.append({"type": "verse", "halves": [text]})
+            prev = None
+            continue
+        if i in number_of:
+            blocks.append({"type": "entry", "text": text, "page": page.lines[number_of[i]].text.strip()})
             prev = None
             continue
         kind = TYPES.get(role, "text")
