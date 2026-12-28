@@ -109,6 +109,8 @@ def test_waraqa_page_conversion():
     assert page_to_text(page).lines == []
     toc = Page("p", 100, 200, [ln(0, "باب الطهارة", start=True), ln(0, "١٢")], [0, 1], [], [], entries=[(0, 1)])
     assert page_to_text(toc).blocks == [{"type": "entry", "text": "باب الطهارة", "page": "١٢"}]
+    index = Page("p", 100, 200, [ln(i * 12, f"٥{i} ذكر الملك") for i in range(6)], list(range(6)), [], [])
+    assert len(page_to_text(index).blocks) == 6
 
 
 # --- nuqta على خادم وهمي متوافق مع OpenAI ---

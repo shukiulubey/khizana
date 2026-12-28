@@ -5,6 +5,7 @@ waraqa: محلي خفيف على المعالج. تحليل الصفحة من wa
 from __future__ import annotations
 
 import importlib.util
+import re
 
 import numpy as np
 from PIL import Image
@@ -17,6 +18,7 @@ TYPES = {
     "heading": "heading", "matn": "matn", "sharh": "sharh", "marginalia": "margin",
     "footnote": "footnote", "caption": "caption", "code": "code",
 }
+NUMBERED = re.compile(r"^[0-9٠-٩۰-۹]{1,4}\s*[\u0620-\u064a]")  # «٥٢ ذكر مآثر الملك»: سطر فهرس رقمه في أوله
 SKIP = {"header", "pagenum", "figure_text", "other"}
 REQUIRED = ("book/layout.onnx", "book/couplets.onnx")
 MAX_SIDE = 2200  # حد waraqa نفسه: يكفي للتشكيل، وما فوقه بطء بلا فائدة
@@ -80,6 +82,7 @@ def page_to_text(page) -> PageText:
     # فهرس المحتويات: العنوان ورقم صفحته سطران عند waraqa، ونعرضهما صفاً واحداً
     number_of = dict(page.entries)
     numbers = set(number_of.values())
+    index_page = sum(bool(NUMBERED.match(x.text.strip())) for x in page.lines) >= 5
 
     def add_tables(before_y=None):
         while tables and (before_y is None or tables[0].box[1] < before_y):
@@ -112,7 +115,7 @@ def page_to_text(page) -> PageText:
             prev = None
             continue
         kind = TYPES.get(role, "text")
-        if line.start or prev != kind or kind == "code":
+        if line.start or (index_page and NUMBERED.match(text)) or prev != kind or kind == "code":
             blocks.append({"type": kind, "text": text})
         else:
             blocks[-1]["text"] += " " + text
