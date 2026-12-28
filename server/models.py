@@ -50,7 +50,7 @@ def _open(url: str, start: int):
     last: Exception | None = None
     for ctx in _contexts():
         try:
-            return urllib.request.urlopen(req, timeout=60, context=ctx)
+            return urllib.request.urlopen(req, timeout=20, context=ctx)
         except urllib.error.HTTPError:
             raise
         except urllib.error.URLError as e:
@@ -83,6 +83,7 @@ class ModelStore:
         self.error: str | None = None
         self.current: str | None = None
         self.received = 0
+        self.speed = 0.0  # بايت في الثانية
         self._thread: threading.Thread | None = None
 
     def missing(self, required_only=True) -> list[dict]:
@@ -91,12 +92,12 @@ class ModelStore:
     def reason(self) -> str | None:
         if not self.missing():
             return None
-        if self.error:
-            return f"تعذّر تنزيل النموذج: {self.error}. تُعاد المحاولة تلقائياً."
+        if self.error and not self.speed:
+            return f"تعذّر تنزيل النموذج ({self.current}): {self.error}. تُعاد المحاولة تلقائياً."
         if self.current:
             total = sum(f["size"] for f in self.files)
             done = sum(f["size"] for f in self.files if (self.dest / f["file"]).exists()) + self.received
-            return f"يجري تنزيل النموذج: {min(99, done * 100 // total)}٪ من {total // 1_000_000} ميغابايت. انتظر حتى يكتمل."
+            return f"يجري تنزيل النموذج: {min(99, done * 100 // total)}٪ من {total // 1_000_000} ميغابايت، بسرعة {self.speed / 1000:.0f} كيلوبايت في الثانية."
         return "نموذج waraqa غير منزّل. أعد تشغيل start."
 
     def start(self) -> None:
@@ -112,19 +113,34 @@ class ModelStore:
                 log.warning("تعذّر تنزيل %s: %s (%s: %s)", self.current, explain(e), type(e).__name__, e)
                 self.error = explain(e)
                 time.sleep(self.retry_seconds)
-                self.error = None
         log.info("نماذج waraqa جاهزة")
 
     def ensure(self) -> None:
         """ينزّل كل الناقص. الملفات الضرورية أولاً."""
+        failure = None
         for f in sorted(self.missing(False), key=lambda f: bool(f.get("optional"))):
             self.current, self.received = f["file"], 0
             log.info("تنزيل %s", f["file"])
             out = self.dest / f["file"]
             out.parent.mkdir(parents=True, exist_ok=True)
-            if not self._reuse(f, out):
-                self._download(f, out)
+            if self._reuse(f, out):
+                continue
+            for url in (f["url"], *f.get("mirrors", ())):
+                try:
+                    self._download({**f, "url": url}, out)
+                    break
+                except Exception as e:  # نجرب المصدر البديل، ثم بقية الملفات، ولا نتوقف عند ملف واحد
+                    log.warning("%s من %s: %s: %s", f["file"], url.split("/")[2], type(e).__name__, e)
+                    last = e
+                finally:
+                    self.speed = 0.0
+            else:
+                failure = failure or (f["file"], last)
         self.current = None
+        if failure:
+            self.current, error = failure
+            raise error
+        self.error = None
 
     def _reuse(self, f: dict, out: Path) -> bool:
         """نسخة سابقة من المشروع ربما نزّلت الملف نفسه."""
@@ -161,9 +177,14 @@ class ModelStore:
                 expected = start + int(left) if left else None
                 self.received = start
                 with part.open("ab" if start else "wb") as w:
-                    while data := r.read(CHUNK):
+                    began, got = time.monotonic(), 0
+                    while data := r.read1(CHUNK):
                         w.write(data)
                         self.received += len(data)
+                        got += len(data)
+                        self.speed = got / max(0.5, time.monotonic() - began)
+                        if time.monotonic() - began > 60 and self.speed < 3000:
+                            raise TimeoutError("too slow")
             if expected and self.received < expected:
                 raise EOFError("incomplete")
         ready = part

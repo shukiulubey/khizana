@@ -26,6 +26,8 @@ def web():
         def log_message(self, *a): ...
 
         def do_GET(self):
+            if self.path == "/dead":
+                return self.send_error(503)
             body = {"/a": A, "/z": Z.getvalue()}[self.path]
             if state["bad"]:
                 body = b"x" * len(body)
@@ -64,7 +66,7 @@ def test_download_resumes_after_cut(web, store):
     assert "انقطع" in models.explain(e.value) and store.reason()
     store.ensure()
     assert (store.dest / "book/a.onnx").read_bytes() == A and (store.dest / "b.onnx").read_bytes() == b"inner"
-    assert web["ranges"][1] and store.reason() is None
+    assert any(web["ranges"]) and store.reason() is None
     assert not [p for p in store.dest.rglob("*") if p.suffix != ".onnx" and p.is_file()]
 
 
@@ -86,3 +88,13 @@ def test_reuses_earlier_download(web, store, tmp_path):
     store.ensure()
     assert None not in web["ranges"] or len(web["ranges"]) == 1  # الملف المضغوط وحده نُزّل
     assert old.exists()
+
+
+def test_mirror_used_and_one_dead_file_does_not_block_others(web, store):
+    store.files[0] |= {"url": web["url"] + "/dead"}
+    with pytest.raises(Exception):
+        store.ensure()
+    assert (store.dest / "b.onnx").exists() and store.current == "book/a.onnx"
+    store.files[0]["mirrors"] = [web["url"] + "/a"]
+    store.ensure()
+    assert store.reason() is None

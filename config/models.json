@@ -15,9 +15,12 @@
       "files": [
         {
           "file": "models/turath-h96.onnx",
-          "url": "https://github.com/Manny8777/waraqa-turath-h96/releases/download/v0.1.0/waraqa-turath-h96.onnx",
+          "url": "https://huggingface.co/manny8777/waraqa-turath-h96/resolve/main/waraqa-turath-h96.onnx",
           "sha256": "5a84172cbf9b84e00cc22d4b7093ff8966c47f1cb33366a3ba78632f08bf8982",
-          "size": 67213910
+          "size": 67213910,
+          "mirrors": [
+            "https://github.com/Manny8777/waraqa-turath-h96/releases/download/v0.1.0/waraqa-turath-h96.onnx"
+          ]
         },
         {
           "file": "book/lines-v6.onnx",
