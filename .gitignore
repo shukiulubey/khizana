@@ -21,6 +21,7 @@ data/
 
 # ناتج البناء
 .venv/
+.uv/
 __pycache__/
 .pytest_cache/
 node_modules/
