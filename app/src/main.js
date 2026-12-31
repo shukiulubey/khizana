@@ -64,6 +64,7 @@ async function library() {
       h('a', { href: `#/book/${b.id}` }, coverOf(b), h('strong', {}, b.title), b.author && h('span', { class: 'author' }, b.author)),
       h('p', { class: 'facts' }, scan ? `${count(b.pages, PAGES)}${done ? `، استُخرج نص ${num(done)}` : ''}` : b.convertedFrom ? 'محوّل من كتاب مصور' : b.site ? 'محفوظ على جهازك' : 'كتاب نصي'),
       scan && !made && (!site || reader) && h('button', { type: 'button', onclick: () => convertDialog(b) }, site ? done ? 'أكمل التحويل' : 'حوّله إلى نص' : 'حوّل إلى EPUB'),
+      made && reader && done < b.pages && h('button', { type: 'button', onclick: () => convertDialog(b) }, 'أكمل التحويل'),
       made && h('a', { class: 'button', href: `#/book/${made.id}` }, site ? 'اقرأ النص' : 'اقرأ نسخة EPUB'),
       iconButton('more', `خيارات ${b.title}`, () => edit(b), { class: 'icon menu' }))
   }
