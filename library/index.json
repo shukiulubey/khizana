@@ -1,1 +1,13 @@
-[]
+[
+ {
+  "id": "2b9755ddd631",
+  "title": "العقد الثمين",
+  "author": "أحمد كمال",
+  "manuscript": false,
+  "pages": 254,
+  "done": 254,
+  "size": 572823,
+  "version": "3be106c7f1b1",
+  "cover": true
+ }
+]
