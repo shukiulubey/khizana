@@ -3,8 +3,9 @@ import { PAGES, count, excerpt, findAll, num, percent } from './arabic.js'
 import * as db from './db.js'
 import { dialog, download, h, iconButton, pickFiles, toast } from './dom.js'
 import { convertDialog } from './convert.js'
-import { FONTS, THEMES, openEpub, readerCSS, searchEpub } from './epub.js'
+import { FONTS, THEMES, loadFonts, openEpub, readerCSS, searchEpub } from './epub.js'
 import { siteBooks } from './library.js'
+import { available } from './scan/device.js'
 import { ENGINE, FLAGS, STATUS, batch, plain, recognize } from './ocr.js'
 import { openPages } from './pages.js'
 
@@ -130,7 +131,7 @@ async function epubController({ book, blobs, stage, shell, moved, key }) {
     view.renderer.setAttribute('max-inline-size', `${Math.round(s.size * 32)}px`)
     view.renderer.setAttribute('margin', innerWidth < 600 ? '20px' : '36px')
     view.renderer.setAttribute('gap', '7%')
-    view.renderer.setStyles?.(readerCSS(s))
+    loadFonts(s.font).then(() => view.renderer?.setStyles?.(readerCSS(db.settings.get())))
   }
   const ctl = {
     next: () => view.next(), prev: () => view.prev(), left: () => view.goLeft(), right: () => view.goRight(),
@@ -150,7 +151,7 @@ async function epubController({ book, blobs, stage, shell, moved, key }) {
     const f = d.fraction ?? 0
     moved(f, d.cfi, [percent(f), d.tocItem?.label?.trim()].filter(Boolean).join('، '))
   })
-  await view.open(opened)
+  await Promise.all([view.open(opened), loadFonts(db.settings.get().font)])
   restyle()
   await view.init({ lastLocation: book.position, showTextStart: false })
   return ctl
@@ -166,8 +167,8 @@ async function scanController({ book, blobs, stage, shell, moved, key, startPage
   const imagePane = h('div', { class: 'image-pane' }, sheet), textPane = h('section', { class: 'text-pane', 'aria-label': 'النص المستخرج' })
   const modes = h('div', { class: 'modes', role: 'group', 'aria-label': 'طريقة العرض' })
   stage.append(h('div', { class: 'scan' }, imagePane, textPane))
-  const hosted = !!await siteBooks()
-  tools.append(modes, !hosted && h('button', { type: 'button', class: 'main convert', onclick: () => convertDialog(book) }, 'حوّل إلى EPUB') || '')
+  const hosted = !!await siteBooks() && !await available()
+  tools.append(modes, !hosted && h('button', { type: 'button', class: 'main convert', onclick: () => convertDialog(book) }, await available() ? 'حوّله إلى نص' : 'حوّل إلى EPUB') || '')
 
   const drawModes = () => modes.replaceChildren(...[['image', 'صورة'], ['both', 'صورة ونص'], ['text', 'نص']].map(([v, l]) =>
     h('button', { type: 'button', 'aria-pressed': String(mode === v), onclick: () => { mode = v; book.mode = v; db.patchBook(book.id, { mode }); show() } }, l)))
@@ -306,7 +307,7 @@ async function scanController({ book, blobs, stage, shell, moved, key, startPage
       })
       const choice = await dialog('خيارات الكتاب', h('div', {},
         h('label', { class: 'check' }, manuscript, h('span', {}, 'هذا الكتاب مخطوط', h('small', {}, 'تُوسم كل صفحاته «غير محقق» حتى تراجعها أنت.'))),
-        h('p', { class: 'hint' }, `المحرك الحالي: ${ENGINE[db.settings.get().engine]}. يمكنك تغييره من الإعدادات.`)),
+        !await available() && h('p', { class: 'hint' }, `المحرك الحالي: ${ENGINE[db.settings.get().engine]}. يمكنك تغييره من الإعدادات.`)),
       [!hosted && !batch.job && { label: 'حوّل إلى EPUB', value: 'convert', class: 'main' }, running && { label: 'أوقف معالجة الكتاب', value: 'stop' },
         { label: 'استورد نتائج Colab', value: 'import' }, { label: 'صدّر النص والمراجعات', value: 'export' }].filter(Boolean))
       if (choice === 'stop') batch.job?.stop.abort()

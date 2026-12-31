@@ -44,6 +44,36 @@ async function openPdf(blob) {
       await new pdfjs.TextLayer({ textContentSource: content, container, viewport: page.getViewport({ scale }) }).render()
       return true
     },
+    /** أسطر النص الرقمي بمواضعها. scan: الصفحة صورة، فنصها إن وُجد من آلة أخرى */
+    async textLines(n, probe = false) {
+      const page = await pdf.getPage(n), view = page.getViewport({ scale: 1 }), { width: w, height: h } = view
+      let scan = false
+      if (probe) {
+        const { fnArray: f, argsArray: a } = await page.getOperatorList(), O = pdfjs.OPS
+        const image = new Set([O.paintImageXObject, O.paintInlineImageXObject, O.paintImageMaskXObject, O.paintImageXObjectRepeat, O.paintImageMaskXObjectGroup])
+        scan = f.some(x => image.has(x)) && (f.some((x, i) => x === O.setTextRenderingMode && a[i][0] === 3) || !f.includes(O.showText))
+      }
+      const { items } = await page.getTextContent(), rows = []
+      for (const i of items) {
+        if (!i.str?.trim()) continue
+        const [, , c, d, e, y] = pdfjs.Util.transform(view.transform, i.transform), size = Math.hypot(c, d) || i.height
+        const text = i.str.replace(/[\ufb50-\ufdff\ufe70-\ufeff]+/g, s => s.normalize('NFKC')).replace(/\s+/g, ' ')
+        const it = { text, x0: e, x1: e + i.width, y, size }
+        const r = rows.find(r => Math.abs(r.y - y) < 0.45 * Math.max(size, r.size))
+        if (r) { r.items.push(it); r.size = Math.max(r.size, size) } else rows.push({ y, size, items: [it] })
+      }
+      const lines = []
+      for (const r of rows) {
+        let l = null
+        for (const i of r.items.sort((a, b) => b.x1 - a.x1)) {
+          const gap = l ? l.x0 - i.x1 : 0
+          if (!l || gap > 2 * r.size) lines.push(l = { text: i.text, x0: i.x0, x1: i.x1 })
+          else { l.text += (gap > 0.12 * r.size && !/\s$/.test(l.text) && !/^\s/.test(i.text) ? ' ' : '') + i.text; l.x0 = Math.min(l.x0, i.x0) }
+          l.box = [l.x0, r.y - 0.8 * r.size, l.x1, r.y + 0.25 * r.size]
+        }
+      }
+      return { lines: lines.map(l => ({ text: l.text.trim(), box: l.box, confidence: 1 })), w, h, scan }
+    },
     async toc() {
       const walk = async items => Promise.all((items ?? []).map(async i => {
         let page = null

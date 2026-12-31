@@ -2,13 +2,15 @@
 import amiri from '@fontsource/amiri/files/amiri-arabic-400-normal.woff2?url'
 import amiriBold from '@fontsource/amiri/files/amiri-arabic-700-normal.woff2?url'
 import fontLicense from '@fontsource/amiri/LICENSE?raw'
-import { PAGES, count } from './arabic.js'
+import { PAGES, count, num } from './arabic.js'
 import * as db from './db.js'
 import { dialog, h, saveFile, toast } from './dom.js'
 import { makeEpub } from './epub-maker.js'
 import { importFiles } from './library.js'
 import { batch, status } from './ocr.js'
 import { openPages } from './pages.js'
+import * as device from './scan/device.js'
+import { dropHeaders } from './scan/text.js'
 
 const bytes = async src => new Uint8Array(await (typeof src === 'string' ? await fetch(src) : src).arrayBuffer())
 
@@ -24,7 +26,7 @@ async function pageImage(source, n) {
 }
 
 export async function buildEpub(book, first = 1, last = Infinity) {
-  const records = (await db.pages(book.id)).filter(p => p.page >= first && p.page <= last).sort((a, b) => a.page - b.page)
+  const records = dropHeaders((await db.pages(book.id)).sort((a, b) => a.page - b.page)).filter(p => p.page >= first && p.page <= last)
   if (!records.length) throw new Error('لا توجد صفحات استُخرج نصها.')
   const source = await openPages(book, await db.files(book.id))
   try {
@@ -57,10 +59,35 @@ export async function saveBook(b) {
   await saveFile(new File([blob], `${b.title}.epub`, { type: 'application/epub+zip' }))
 }
 
+/** التحويل على جهاز القارئ: بلا رفع وبلا إعدادات */
+async function deviceDialog(book) {
+  const source = await openPages(book, await db.files(book.id))
+  const digital = await device.isDigital(source).catch(() => false)
+  source.close()
+  const done = (await db.pages(book.id)).length, left = digital ? 0 : await device.missing()
+  const manuscript = h('input', { type: 'checkbox', checked: !!book.manuscript })
+  const last = h('input', { type: 'number', min: '1', max: String(book.pages), value: String(book.pages) }), first = h('input', { type: 'number', min: '1', max: String(book.pages), value: '1' })
+  const form = h('form', { class: 'form' },
+    digital ? h('p', {}, 'نص هذا الكتاب موجود داخل الملف، فالتحويل يستغرق ثوانٍ.')
+      : h('div', {}, h('p', {}, 'يقرأ جهازك صور الصفحات ويحوّلها إلى نص. الكتاب لا يُرفع إلى أي مكان.'),
+        h('p', { class: 'hint' }, left ? `أول مرة فقط: يُنزّل ملف القراءة (${num(Math.ceil(left / 1e6))} ميغابايت)، ويكمل من حيث توقف إن انقطعت الشبكة. بعدها تحوّل أي كتاب دون إنترنت.` : 'ملف القراءة موجود على جهازك، ولا حاجة إلى الإنترنت.')),
+    done > 0 && h('p', { class: 'hint' }, `استُخرج سابقاً: ${count(done, PAGES)}. يكمل التحويل ما بقي.`),
+    h('fieldset', {}, h('legend', {}, 'الصفحات'), h('div', { class: 'range' }, h('label', {}, 'من', first), h('label', {}, 'إلى', last)),
+      !digital && h('p', { class: 'hint' }, 'جرّب عشر صفحات أولاً لترى الجودة والسرعة على جهازك.')),
+    !digital && h('label', { class: 'check' }, manuscript, h('span', {}, 'هذا مخطوط بخط اليد', h('small', {}, 'النتيجة تقريبية، وتُوسم «غير محقق».'))))
+  if (await dialog(`حوّل «${book.title}» إلى كتاب مريح للقراءة`, form, [{ label: done && done < book.pages ? 'أكمل التحويل' : 'ابدأ التحويل', value: 'go', class: 'main' }]) !== 'go') return
+  if (batch.job) return toast('يجري الآن تحويل كتاب آخر.', true)
+  const at = (x, d) => Math.min(book.pages, Math.max(1, Math.round(+x.value) || d)), a = at(first, 1), b = at(last, book.pages)
+  if (manuscript.checked !== !!book.manuscript) { await db.setManuscript(book, manuscript.checked); book.manuscript = manuscript.checked }
+  if (!digital) toast('بدأ التحويل. أبقِ هذه الصفحة مفتوحة، والأفضل أن يكون الجهاز على الشاحن.')
+  convert(book, { first: Math.min(a, b), last: Math.max(a, b), digital }).catch(e => { console.error(e); toast(e.message, true) })
+}
+
 const radio = (name, value, label, text, props = {}) => h('label', { class: 'option' }, h('input', { type: 'radio', name, value, ...props }), h('span', {}, h('strong', {}, label), text && h('small', {}, text)))
 
 export async function convertDialog(book) {
   if (batch.job) return toast(`يجري الآن العمل على «${batch.job.title}». انتظر حتى ينتهي أو أوقفه.`, true)
+  if (await device.available()) return deviceDialog(book)
   let st
   try { st = await status() } catch (e) { return toast(e.message, true) }
   const { waraqa, nuqta } = st.engines

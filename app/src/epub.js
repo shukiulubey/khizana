@@ -7,10 +7,16 @@ import scheherBold from '@fontsource/scheherazade-new/files/scheherazade-new-ara
 import naskh from '@fontsource-variable/noto-naskh-arabic/files/noto-naskh-arabic-arabic-wght-normal.woff2?url'
 import { excerpt, findAll, isArabic } from './arabic.js'
 
-const face = (name, url, weight) =>
-  `@font-face{font-family:"${name}";src:url("${new URL(url, document.baseURI).href}") format("woff2");font-weight:${weight};font-display:swap}`
-const FACES = [face('Amiri Reader', amiri, 400), face('Amiri Reader', amiriBold, 700), face('Scheherazade Reader', scheher, 400),
-  face('Scheherazade Reader', scheherBold, 700), face('Naskh Reader', naskh, '400 700')].join('\n')
+const FILES = { amiri: [['Amiri Reader', amiri, 400], ['Amiri Reader', amiriBold, 700]], scheherazade: [['Scheherazade Reader', scheher, 400], ['Scheherazade Reader', scheherBold, 700]], naskh: [['Naskh Reader', naskh, '400 700']] }
+const loaded = new Map()
+/** يحمّل الخط في صفحة التطبيق ثم يمرره للكتاب. إطار الكتاب معزول، فلا يصل إلى الملفات المحفوظة عند انقطاع الشبكة */
+export const loadFonts = font => Promise.all([...FILES.amiri, ...FILES[font] ?? []].map(async ([name, url, weight]) => {
+  if (loaded.has(url)) return
+  try {
+    const src = URL.createObjectURL(await (await fetch(url)).blob())
+    loaded.set(url, `@font-face{font-family:"${name}";src:url("${src}") format("woff2");font-weight:${weight};font-display:swap}`)
+  } catch (e) { console.warn('تعذّر تحميل الخط', e) }
+}))
 export const FONTS = {
   amiri: { label: 'أميري', css: '"Amiri Reader"' },
   scheherazade: { label: 'شهرزاد', css: '"Scheherazade Reader"' },
@@ -25,7 +31,7 @@ export const THEMES = {
 
 export const readerCSS = ({ theme, font, size, leading }) => {
   const t = THEMES[theme], f = FONTS[font].css
-  return `${FACES}
+  return `${[...loaded.values()].join('\n')}
 html{font-size:${size}px!important;color-scheme:${t.scheme};color:${t.fg}!important;background:none!important}
 body{color:${t.fg}!important;background:none!important;${f ? `font-family:${f},"Amiri Reader",serif!important;` : 'font-family:"Amiri Reader",serif;'}}
 ${f ? `body *:not(pre,code,kbd,math,math *,svg *){font-family:inherit!important}` : ''}

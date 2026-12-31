@@ -41,8 +41,16 @@ jobs:
         with: { ref: main }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
       - run: npm ci && npm run build && node scripts/site.mjs
         working-directory: app
+      # نموذج القراءة داخل المتصفح: يُجهّز مرة، ويُنشر مع الموقع ولا يُحفظ في المستودع
+      - id: ocr
+        uses: actions/cache@v4
+        with: { path: app/dist/ocr, key: "web-ocr-${{ hashFiles('config/models.json', 'scripts/web_models.py', 'app/package-lock.json') }}" }
+      - if: steps.ocr.outputs.cache-hit != 'true'
+        run: pip install onnx onnxruntime numpy certifi && python scripts/web_models.py --out app/dist/ocr
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: app/dist }

@@ -4,7 +4,12 @@
 
 «خِزانة» اسم مؤقت. لتغييره: `app/index.html` و`app/capacitor.config.json` و`desktop/package.json`.
 
-## إضافة كتاب إلى موقع القراءة
+## للقارئ
+
+افتح https://shukiulubey.github.io/khizana/ ثم «أضف كتاباً»: ملف من جهازك أو رابط. يتحول الكتاب إلى نص داخل المتصفح نفسه، ويبقى على جهازك وحدك.
+أول مرة يُنزّل ملف القراءة (نحو 44 ميغابايت)، ثم يعمل كل شيء دون إنترنت. الكتب التي نصها رقمي أصلاً لا تحتاجه.
+
+## إضافة كتاب إلى رفوف الموقع (لصاحب الموقع)
 
 1. افتح مجلد [`pdf`](pdf) هنا في GitHub، ثم Add file ← Upload files.
 2. ارفع الكتاب باسم `العنوان - المؤلف.pdf` (حتى 25 ميغابايت). للمخطوط أضف `(مخطوط)` في آخر الاسم.
@@ -33,4 +38,4 @@ python tests/e2e.py shots            # التطبيق كاملاً في متصف
 
 ## المكونات الخارجية
 
-foliate-js (MIT)، PDF.js (Apache-2.0)، waraqa وwaraqa-turath-h96 وPP-OCRv6 ونقطة (Apache-2.0)، llama.cpp (MIT)، خطوط أميري وشهرزاد ونوتو نسخ وIBM Plex (OFL).
+foliate-js (MIT)، PDF.js (Apache-2.0)، waraqa وwaraqa-turath-h96 وPP-OCRv6 ونقطة (Apache-2.0)، llama.cpp (MIT)، ONNX Runtime Web (MIT)، خطوط أميري وشهرزاد ونوتو نسخ وIBM Plex (OFL).

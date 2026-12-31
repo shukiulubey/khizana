@@ -7,10 +7,12 @@ import './style.css'
 import { PAGES, count, normalize, num, percent } from './arabic.js'
 import * as db from './db.js'
 import { dialog, download, h, icon, iconButton, pickFiles, toast } from './dom.js'
+import { chooseBook } from './add.js'
 import { convertDialog, saveBook } from './convert.js'
 import { coverOf, importFiles, openSiteBook, ornament, siteBooks } from './library.js'
 import { FLAGS, STATUS, batch, install, status } from './ocr.js'
 import { openReader } from './reader.js'
+import * as device from './scan/device.js'
 
 const root = document.getElementById('app')
 let leave = null, visit = 0
@@ -28,15 +30,27 @@ const frame = (current, ...content) => h('div', { class: 'frame' },
   h('main', { class: 'page' }, content))
 
 const addButton = () => h('button', { type: 'button', class: 'main', onclick: add }, icon('plus'), 'أضف كتاباً')
+const pickBooks = () => pickFiles('.epub,.pdf,application/epub+zip,application/pdf,image/png,image/jpeg,image/webp', true)
 async function add() {
-  const files = await pickFiles('.epub,.pdf,application/epub+zip,application/pdf,image/png,image/jpeg,image/webp', true)
-  if (files.length) { toast('تجري إضافة الكتاب…'); await importFiles(files); route() }
+  try {
+    const files = await (hosted ? chooseBook(pickBooks) : pickBooks())
+    if (files.length) await take(files)
+  } catch (e) { console.error(e); toast(e.message, true) }
+}
+/** يضيف الكتب، ويعرض تحويل الكتاب المصور فوراً حتى لا يبحث القارئ عن الزر */
+async function take(files) {
+  toast('تجري إضافة الكتاب…')
+  const ids = await importFiles(files)
+  if (!location.hash.startsWith('#/book')) await route()
+  const b = ids.length === 1 && await db.book(ids[0])
+  if (!b) return
+  if (b.format === 'epub') location.hash = `#/book/${b.id}`; else if (!batch.job && await device.available()) convertDialog(b)
 }
 
 const KINDS = { all: 'الكل', epub: 'كتب نصية', scan: 'كتب مصورة' }
 let kind = 'all'
 async function library() {
-  const [all, pages, site] = await Promise.all([db.books(), db.pageCounts(), siteBooks()])
+  const [all, pages, site, reader] = await Promise.all([db.books(), db.pageCounts(), siteBooks(), device.available()])
   if (!all.length && !site?.length) return frame('', h('section', { class: 'empty' }, coverOf({ title: 'كتابك الأول' }),
     h('div', {}, h('h1', {}, 'أضف أول كتاب إلى خزانتك'),
       h('p', {}, 'افتح كتاب EPUB واقرأه مباشرة، أو أضف كتاباً مصوراً (PDF أو صور صفحات) ليحوّله التطبيق إلى كتاب نصي مريح. كتبك تبقى على جهازك.'), addButton())))
@@ -49,8 +63,8 @@ async function library() {
     return h('article', { class: 'book' },
       h('a', { href: `#/book/${b.id}` }, coverOf(b), h('strong', {}, b.title), b.author && h('span', { class: 'author' }, b.author)),
       h('p', { class: 'facts' }, scan ? `${count(b.pages, PAGES)}${done ? `، استُخرج نص ${num(done)}` : ''}` : b.convertedFrom ? 'محوّل من كتاب مصور' : b.site ? 'محفوظ على جهازك' : 'كتاب نصي'),
-      scan && !made && !site && h('button', { type: 'button', onclick: () => convertDialog(b) }, 'حوّل إلى EPUB'),
-      made && h('a', { class: 'button', href: `#/book/${made.id}` }, 'اقرأ نسخة EPUB'),
+      scan && !made && (!site || reader) && h('button', { type: 'button', onclick: () => convertDialog(b) }, site ? done ? 'أكمل التحويل' : 'حوّله إلى نص' : 'حوّل إلى EPUB'),
+      made && h('a', { class: 'button', href: `#/book/${made.id}` }, site ? 'اقرأ النص' : 'اقرأ نسخة EPUB'),
       iconButton('more', `خيارات ${b.title}`, () => edit(b), { class: 'icon menu' }))
   }
   const draw = () => {
@@ -196,7 +210,10 @@ const strip = h('div', { class: 'batch', hidden: true })
 batch.addEventListener('change', () => {
   const j = batch.job
   strip.hidden = !j
-  if (j) strip.replaceChildren(h('span', {}, `استخراج نص «${j.title}»: ${num(j.done)} من ${num(j.total)}`), h('button', { type: 'button', onclick: () => j.stop.abort() }, 'أوقف'))
+  const d = device.progress.value
+  const left = j?.read > 1 && j.left > 60000 ? `، بقي نحو ${j.left > 5.4e6 ? count(Math.round(j.left / 3.6e6), ['ساعة', 'ساعتين', 'ساعات', 'ساعة']) : count(Math.round(j.left / 60000), ['دقيقة', 'دقيقتين', 'دقائق', 'دقيقة'])}` : ''
+  if (j) strip.replaceChildren(h('span', {}, d ? d.retry ? 'انقطعت الشبكة. يعيد المحاولة وسيكمل من حيث توقف…' : `تنزيل ملف القراءة: ${percent(d.download)} (مرة واحدة فقط)`
+    : `تحويل «${j.title}»: ${num(j.done)} من ${num(j.total)}${left}`), h('button', { type: 'button', onclick: () => j.stop.abort() }, 'أوقف'))
 })
 
 async function route() {
@@ -228,6 +245,16 @@ async function route() {
 batch.addEventListener('converted', () => { if (!location.hash.startsWith('#/book')) route() })
 addEventListener('hashchange', route)
 addEventListener('dragover', e => e.preventDefault())
-addEventListener('drop', async e => { e.preventDefault(); if (e.dataTransfer.files.length) { await importFiles(e.dataTransfer.files); if (!location.hash.startsWith('#/book')) route() } })
+addEventListener('drop', async e => { e.preventDefault(); if (e.dataTransfer.files.length) { await take(e.dataTransfer.files) } })
 document.body.append(strip)
+// الموقع المنشور يعمل دون إنترنت بعد أول زيارة
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) siteBooks().then(async s => {
+  if (!s) return
+  const first = !navigator.serviceWorker.controller
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // إعادة تحميل واحدة في أول زيارة، لتعمل القراءة على كل أنوية المعالج
+    if (first && !batch.job && !document.querySelector('dialog') && !location.hash.startsWith('#/book')) location.reload()
+  }, { once: true })
+  await navigator.serviceWorker.register('./sw.js').catch(e => console.warn(e))
+})
 route()
