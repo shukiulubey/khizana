@@ -9,7 +9,7 @@ const read = f => JSON.parse(readFileSync(f, 'utf8'))
 const font = w => readFileSync(new URL(`../node_modules/@fontsource/amiri/files/amiri-arabic-${w}-normal.woff2`, import.meta.url))
 const fontLicense = readFileSync(new URL('../node_modules/@fontsource/amiri/LICENSE', import.meta.url), 'utf8')
 const index = []
-for (const id of readdirSync(lib).filter(d => existsSync(join(lib, d, 'ocr.json')))) {
+for (const id of readdirSync(lib).filter(d => ['ocr.json', 'book.json'].every(f => existsSync(join(lib, d, f))))) {
   const dir = join(lib, id), info = read(join(dir, 'book.json'))
   const records = read(join(dir, 'ocr.json')).pages.sort((a, b) => a.page - b.page).map(p => {
     const img = join(dir, 'images', `${p.page}.jpg`)

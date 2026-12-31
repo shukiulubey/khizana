@@ -98,7 +98,10 @@ def convert(name: str, file: Path | None, url: str | None, library: Path, proces
                     dark = sum(gray.histogram()[:160]) / (gray.width * gray.height)
                     if dark > 0.004:
                         save_image(pdf[p["page"] - 1], out, 1000, 72)
-            info["done"], info["complete"] = len(pages), len(pages) == len(pdf) and not failed
+            # تشغيلان متتاليان بالنتيجة نفسها: الصفحات الباقية متعذرة، فلا نعيدها في كل مرة
+            stuck = failed and failed == info.get("failed") and len(pages) + failed == len(pdf)
+            info["done"], info["failed"] = len(pages), failed
+            info["complete"] = len(pages) == len(pdf) or bool(stuck)
             pdf.close()
     info_file.write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     return info["complete"]

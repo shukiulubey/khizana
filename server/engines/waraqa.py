@@ -94,7 +94,7 @@ def page_to_text(page) -> PageText:
             blocks.append({"type": "table", "rows": tables.pop(0).cells})
 
     tables.sort(key=lambda a: a.box[1])
-    prev = None
+    prev = para = None
     for i in order:
         line = page.lines[i]
         role, text = str(line.role), line.text.strip()
@@ -121,9 +121,10 @@ def page_to_text(page) -> PageText:
             continue
         kind = TYPES.get(role, "text")
         if line.start or (index_page and NUMBERED.match(text)) or prev != kind or kind == "code":
-            blocks.append({"type": kind, "text": text})
-        else:
-            blocks[-1]["text"] += " " + text
+            para = {"type": kind, "text": text}
+            blocks.append(para)
+        else:  # قد يكون جدول قطع الفقرة، فنكملها هي لا آخر كتلة
+            para["text"] += " " + text
         prev = kind
     add_tables()
 

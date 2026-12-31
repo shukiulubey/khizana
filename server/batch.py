@@ -50,6 +50,10 @@ def run(pdf_path: Path, out: Path, processor: Processor, engine="auto", manuscri
             if processor.engines.get(engine) and processor.engines[engine].check():
                 break  # الخادم توقف، فلا فائدة من المتابعة
             continue
+        except Exception as e:  # صفحة واحدة لا توقف الكتاب
+            failed += 1
+            print(f"::warning::صفحة {n}: {type(e).__name__}: {e}")
+            continue
         save(out, data)
         print(f"{n}/{last}  {data['pages'][-1]['engine']}  {data['pages'][-1]['status']}")
     return failed

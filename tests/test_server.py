@@ -337,3 +337,29 @@ def test_library_links(tmp_path):
 
     (tmp_path / "links.txt").write_text("# تعليق\nاسم - مؤلف | https://x.example/a.pdf\nبلا رابط\nخطر | file:///etc/passwd\n", encoding="utf-8")
     assert list(sources(tmp_path)) == [("اسم - مؤلف", None, "https://x.example/a.pdf")]
+
+
+def test_waraqa_table_inside_paragraph():
+    from types import SimpleNamespace as N
+
+    from server.engines.waraqa import page_to_text
+
+    line = lambda t, y, start: N(text=t, role="body", start=start, box=(0, y, 100, y + 10))
+    page = N(order=[0, 1], lines=[line("أول الفقرة", 0, True), line("وآخرها", 50, False)], pairs=[], entries={},
+             assets=[N(label="table", cells=[["أ", "ب"]], box=(0, 20, 100, 40))], rotation=0, width=100, height=100)
+    assert page_to_text(page).blocks == [{"type": "text", "text": "أول الفقرة وآخرها"}, {"type": "table", "rows": [["أ", "ب"]]}]
+
+
+def test_library_one_bad_page_keeps_the_rest(tmp_path):
+    pytest.importorskip("pypdfium2")
+    from server.library import main
+
+    (tmp_path / "pdf").mkdir()
+    IMG.save(tmp_path / "pdf/كتاب.pdf", save_all=True, append_images=[IMG, IMG])
+    p = proc()
+    process, n = p.process, iter(range(99))
+    p.process = lambda job: process(job) if next(n) != 1 else 1 / 0
+    assert main(p, ["--pdf", str(tmp_path / "pdf"), "--out", str(tmp_path / "library")]) == 1
+    book = json.loads(next((tmp_path / "library").glob("*/book.json")).read_text(encoding="utf-8"))
+    assert book["done"] == 2 and not book["complete"]
+    assert main(p, ["--pdf", str(tmp_path / "pdf"), "--out", str(tmp_path / "library")]) == 0  # تُعاد الصفحة وحدها

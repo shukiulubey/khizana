@@ -67,7 +67,7 @@ async function library() {
       facts.textContent = 'يجري التنزيل…'
       try { location.hash = `#/book/${await openSiteBook(b)}` } catch (e) { toast(e.message, true); go.disabled = false; facts.textContent = about }
     } }, coverOf({ title: b.title, cover: b.cover ? `./library/${b.id}/cover.jpg?v=${b.version}` : null }), h('strong', {}, b.title), b.author && h('span', { class: 'author' }, b.author))
-    const about = [count(b.pages, PAGES), `${num(Math.max(0.1, +(b.size / 1e6).toFixed(1)))} ميغابايت`, b.done < b.pages && `جاهز منه ${num(b.done)}`, b.manuscript && 'مخطوط غير محقق'].filter(Boolean).join('، ')
+    const about = [count(b.pages, PAGES), `${num(Math.max(0.1, +(b.size / 1e6).toFixed(1)))} ميغابايت`, b.done < b.pages && `جاهز منها ${num(b.done)}`, b.manuscript && 'مخطوط غير محقق'].filter(Boolean).join('، ')
     const facts = h('p', { class: 'facts' }, about)
     return h('article', { class: 'book' }, go, facts)
   }
