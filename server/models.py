@@ -1,5 +1,5 @@
 """
-تنزيل نماذج waraqa والتحقق منها. تعمل في خلفية الخدمة، فيرى المستخدم التقدم والسبب داخل التطبيق.
+تنزيل نماذج المحركات والتحقق منها. تعمل في خلفية الخدمة، فيرى المستخدم التقدم والسبب داخل التطبيق.
 التنزيل يكمل من حيث انقطع، وكل ملف يُرفض إن لم تطابق بصمته المتوقع.
 """
 from __future__ import annotations
@@ -9,6 +9,8 @@ import logging
 import os
 import shutil
 import ssl
+import sys
+import tarfile
 import threading
 import time
 import urllib.error
@@ -76,8 +78,9 @@ def explain(e: Exception) -> str:
 
 
 class ModelStore:
-    def __init__(self, spec: dict, retry_seconds: float = 30):
-        self.files = spec["files"]
+    def __init__(self, spec: dict, name: str = "ورقة", retry_seconds: float = 30):
+        self.name = name
+        self.files = [f for f in spec["files"] if f.get("platform") in (None, sys.platform)]
         self.dest = model_dir(spec)
         self.retry_seconds = retry_seconds
         self.error: str | None = None
@@ -89,19 +92,31 @@ class ModelStore:
     def missing(self, required_only=True) -> list[dict]:
         return [f for f in self.files if not (self.dest / f["file"]).exists() and not (required_only and f.get("optional"))]
 
-    def reason(self) -> str | None:
+    def begun(self) -> bool:
+        return self.dest.exists() and any(p.is_file() for p in self.dest.rglob("*"))
+
+    def progress(self) -> dict | None:
+        """حالة التنزيل لعرضها في التطبيق، أو None إن اكتمل الضروري."""
         if not self.missing():
             return None
-        if self.error and not self.speed:
-            return f"تعذّر تنزيل النموذج ({self.current}): {self.error}. تُعاد المحاولة تلقائياً."
-        if self.current:
-            total = sum(f["size"] for f in self.files)
-            done = sum(f["size"] for f in self.files if (self.dest / f["file"]).exists()) + self.received
-            return f"يجري تنزيل النموذج: {min(99, done * 100 // total)}٪ من {total // 1_000_000} ميغابايت، بسرعة {self.speed / 1000:.0f} كيلوبايت في الثانية."
-        return "نموذج waraqa غير منزّل. أعد تشغيل start."
+        total = sum(f["size"] for f in self.files)
+        done = sum(f["size"] for f in self.files if (self.dest / f["file"]).exists()) + self.received
+        running = bool(self._thread and self._thread.is_alive())
+        return {"running": running, "percent": min(99, done * 100 // total), "megabytes": total // 1_000_000,
+                "speed": round(self.speed / 1000), "error": self.error if not self.speed else None, "file": self.current}
+
+    def reason(self) -> str | None:
+        p = self.progress()
+        if p is None:
+            return None
+        if p["error"]:
+            return f"تعذّر تنزيل ملفات {self.name} ({p['file']}): {p['error']}. تُعاد المحاولة تلقائياً."
+        if p["running"]:
+            return f"يجري تنزيل ملفات {self.name}: {p['percent']}٪ من {p['megabytes']} ميغابايت، بسرعة {p['speed']} كيلوبايت في الثانية."
+        return f"لم تُنزّل ملفات {self.name} بعد ({p['megabytes']} ميغابايت)."
 
     def start(self) -> None:
-        if self.missing(False) and not self._thread:
+        if self.missing(False) and not (self._thread and self._thread.is_alive()):
             self._thread = threading.Thread(target=self._loop, daemon=True)
             self._thread.start()
 
@@ -113,7 +128,7 @@ class ModelStore:
                 log.warning("تعذّر تنزيل %s: %s (%s: %s)", self.current, explain(e), type(e).__name__, e)
                 self.error = explain(e)
                 time.sleep(self.retry_seconds)
-        log.info("نماذج waraqa جاهزة")
+        log.info("ملفات %s جاهزة", self.name)
 
     def ensure(self) -> None:
         """ينزّل كل الناقص. الملفات الضرورية أولاً."""
@@ -145,13 +160,34 @@ class ModelStore:
     def _reuse(self, f: dict, out: Path) -> bool:
         """نسخة سابقة من المشروع ربما نزّلت الملف نفسه."""
         hub = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub"
-        found = [ROOT / "models" / "waraqa" / f["file"],
-                 *hub.glob(f"models--ieasybooks-org--waraqa/snapshots/*/{f['file']}")]
+        name = f.get("archive", f["file"])
+        found = [ROOT / "models" / self.dest.name / name, *hub.glob(f"models--*/snapshots/*/{name}")]
         for old in found:
             if old.is_file() and old != out and _sha256(old) == f["sha256"]:
-                self._place(old, out, copy=True)
+                if "archive" in f:
+                    self._unpack(old, out)
+                else:
+                    self._place(old, out, copy=True)
                 return True
         return False
+
+    @staticmethod
+    def _unpack(archive: Path, out: Path):
+        """يفك حزمة المشغّل كاملة في مجلد جديد ثم يبدّله دفعة واحدة، فلا يبقى مجلد نصف مفكوك."""
+        folder = out.parent
+        tmp = folder.with_name(folder.name + ".new")
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        if archive.name.endswith((".tar.gz", ".part")) and tarfile.is_tarfile(archive):
+            with tarfile.open(archive) as t:
+                t.extractall(tmp, filter="data")
+        else:
+            with zipfile.ZipFile(archive) as z:
+                z.extractall(tmp)
+        root = next(tmp.rglob(out.name)).parent
+        shutil.rmtree(folder, ignore_errors=True)
+        os.replace(root, folder)
+        shutil.rmtree(tmp, ignore_errors=True)
 
     @staticmethod
     def _place(src: Path, out: Path, copy=False):
@@ -162,7 +198,7 @@ class ModelStore:
         os.replace(src, out)
 
     def _download(self, f: dict, out: Path):
-        part = out.with_suffix(".part")
+        part = self.dest / (f["archive"] + ".part") if "archive" in f else out.with_suffix(".part")
         self.received = start = part.stat().st_size if part.exists() else 0
         try:
             response = _open(f["url"], start)
@@ -200,5 +236,8 @@ class ModelStore:
             part.unlink(missing_ok=True)
             ready.unlink(missing_ok=True)
             raise RuntimeError("وصل الملف تالفاً")
-        self._place(ready, out)
+        if "archive" in f:
+            self._unpack(ready, out)
+        else:
+            self._place(ready, out)
         part.unlink(missing_ok=True)

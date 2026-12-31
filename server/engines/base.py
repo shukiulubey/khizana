@@ -16,6 +16,7 @@ class PageText:
     blocks: list[dict]
     # أسطر بمواضعها (نِسَب 0..1 من الصفحة) لطبقة النص فوق الصورة. فارغة إن لم يوفرها المحرك.
     lines: list[dict] = field(default_factory=list)
+    flags: list[str] = field(default_factory=list)  # أسباب مراجعة يعرفها المحرك نفسه
 
 
 class OCREngine(ABC):
@@ -29,6 +30,13 @@ class OCREngine(ABC):
     @abstractmethod
     def check(self) -> str | None:
         """None إن كان جاهزاً، وإلا سبب عدم الجاهزية. يجب أن يكون سريعاً."""
+
+    def progress(self) -> dict | None:
+        """تقدم تنزيل ملفات المحرك، أو None إن لم يكن ينقصه شيء."""
+        return None
+
+    def install(self) -> None:
+        """يبدأ تنزيل ملفات المحرك بطلب من المستخدم."""
 
     def prepare(self) -> None:
         """تجهيز ما ينقص في الخلفية عند بدء الخدمة، كتنزيل النموذج."""

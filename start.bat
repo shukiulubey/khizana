@@ -8,7 +8,7 @@ cd /d "%~dp0"
 set "VPY=.venv\Scripts\python.exe"
 
 if not exist "%VPY%" goto install
-"%VPY%" -c "import waraqa, onnxruntime, psutil, cv2, PIL" >nul 2>nul
+"%VPY%" -c "import waraqa, nuqta, onnxruntime, psutil, cv2, PIL" >nul 2>nul
 if not errorlevel 1 goto ready
 
 :install

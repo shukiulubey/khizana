@@ -2,11 +2,11 @@
 import * as db from './db.js'
 import { openPages } from './pages.js'
 
-export const FLAGS = { manuscript: 'مخطوط', table: 'جدول', numbers: 'أرقام', verse: 'أبيات', empty: 'بلا نص' }
+export const FLAGS = { manuscript: 'مخطوط', table: 'جدول', numbers: 'أرقام', verse: 'أبيات', empty: 'بلا نص', unreliable: 'قراءة غير موثوقة' }
 export const STATUS = {
   auto: 'نص آلي', to_check: 'يحتاج مراجعة', unverified_manuscript: 'مخطوط غير محقق', reviewed: 'راجعته بنفسك',
 }
-export const ENGINE = { auto: 'تلقائي', waraqa: 'waraqa: محلي خفيف', nuqta: 'nuqta: محلي ثقيل', mistral: 'mistral: سحابي' }
+export const ENGINE = { auto: 'تلقائي', waraqa: 'ورقة', nuqta: 'نقطة', mistral: 'Mistral' }
 
 async function call(path, init = {}) {
   const { server, token } = db.settings.get()
@@ -22,9 +22,9 @@ async function call(path, init = {}) {
 }
 
 export const status = () => call('/api/status')
+export const install = name => call(`/api/engines/${name}/install`, { method: 'POST' })
 
-export async function recognize(book, n, source, { batch = false, signal } = {}) {
-  const { engine } = db.settings.get()
+export async function recognize(book, n, source, { batch = false, signal, engine = db.settings.get().engine } = {}) {
   const canvas = document.createElement('canvas')
   await source.render(n, canvas, { pixels: 4e6 })
   const blob = await new Promise(r => canvas.toBlob(r, 'image/png'))
@@ -51,18 +51,19 @@ export const plain = p => p.edited ?? p.blocks.map(b =>
 // معالجة الكتاب كاملاً في الخلفية. تبقى تعمل عند التنقل داخل التطبيق، وتكمل من حيث توقفت
 export const batch = Object.assign(new EventTarget(), {
   job: null,
-  async start(book) {
+  /** redo: يعيد الصفحات المستخرجة سابقاً، إلا ما راجعه القارئ بنفسه */
+  async start(book, { engine, first = 1, last = Infinity, redo = false } = {}) {
     if (this.job) throw new Error(`تجري الآن معالجة «${this.job.title}». أوقفها أولاً.`)
     const stop = new AbortController()
-    this.job = { id: book.id, title: book.title, done: 0, total: book.pages, stop }
+    this.job = { id: book.id, title: book.title, done: 0, total: Math.min(last, book.pages) - first + 1, stop }
     const changed = page => this.dispatchEvent(new CustomEvent('change', { detail: { page } }))
     let source, error
     try {
       source = await openPages(book, await db.files(book.id))
-      const have = new Set((await db.pages(book.id)).map(p => p.page))
-      for (let n = 1; n <= source.count && !stop.signal.aborted; n++) {
-        const page = have.has(n) ? null : await recognize(book, n, source, { batch: true, signal: stop.signal })
-        this.job.done = n
+      const have = new Set((await db.pages(book.id)).filter(p => !redo || p.status === 'reviewed').map(p => p.page))
+      for (let n = first; n <= Math.min(last, source.count) && !stop.signal.aborted; n++) {
+        const page = have.has(n) ? null : await recognize(book, n, source, { batch: true, signal: stop.signal, engine })
+        this.job.done = n - first + 1
         changed(page)
       }
     } catch (e) { if (e.name !== 'AbortError') error = e }

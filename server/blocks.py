@@ -8,8 +8,6 @@ from __future__ import annotations
 import re
 from html.parser import HTMLParser
 
-THINK = re.compile(r"^\s*<think>.*?</think>\s*", re.S)
-FENCE = re.compile(r"^```[a-z]*\n(.*?)\n```\s*$", re.S)
 IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 HTML_TABLE = re.compile(r"<table.*?</table>", re.S | re.I)
 # شطران بينهما فراغ واسع أو نجوم: «صدر البيت    عجز البيت» أو «صدر *** عجز»
@@ -45,13 +43,6 @@ def _html_table(html: str) -> dict:
     p = _TableParser()
     p.feed(html)
     return {"type": "table", "rows": [[c.strip() for c in r] for r in p.rows if r]}
-
-
-def clean_model_text(text: str) -> str:
-    """يحذف كتلة التفكير الفارغة وسياج Markdown اللذين قد يضيفهما النموذج."""
-    text = THINK.sub("", text).strip()
-    m = FENCE.match(text)
-    return m.group(1) if m else text
 
 
 def blocks_from_markdown(md: str) -> list[dict]:

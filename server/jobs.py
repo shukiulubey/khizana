@@ -107,7 +107,8 @@ class Processor:
     def status(self) -> dict:
         waiting = [j for j in list(self.jobs.values()) if j.state == "queued"]
         return {
-            "engines": {n: {"ready": (r := e.check()) is None, "reason": r, "uploads": e.uploads}
+            "engines": {n: {"ready": (r := e.check()) is None, "reason": r, "uploads": e.uploads,
+                            "progress": e.progress()}
                         for n, e in self.engines.items()},
             "default_engine": self.cfg["default_engine"],
             "queued": len(waiting),
@@ -158,12 +159,7 @@ class Processor:
     def process(self, job: Job) -> dict:
         name = self._choose(job)
         out = self._recognize(name, job)
-        # 0.8B قد يبدّل أعمدة الجداول؛ لذلك لا نحيل الجداول إلا إلى نسخة 4B
-        if (job.engine == "auto" and name == "waraqa" and self.cfg["profile"] == "gpu"
-                and any(b["type"] == "table" for b in out.blocks) and self.engines["nuqta"].check() is None):
-            name = "nuqta"
-            out = self._recognize(name, job)
-        return {"engine": name, "blocks": out.blocks, "lines": out.lines, **classify(out.blocks, job.manuscript)}
+        return {"engine": name, "blocks": out.blocks, "lines": out.lines, **classify(out.blocks, job.manuscript, out.flags)}
 
     def _choose(self, job: Job) -> str:
         """auto لا يختار محركاً سحابياً أبداً."""

@@ -98,3 +98,13 @@ def test_mirror_used_and_one_dead_file_does_not_block_others(web, store):
     store.files[0]["mirrors"] = [web["url"] + "/a"]
     store.ensure()
     assert store.reason() is None
+
+
+def test_runner_archive_unpacked(web, tmp_path, monkeypatch):
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "hf"))
+    s = ModelStore({"dir": str(tmp_path / "n"), "files": [
+        {"file": "run/b.onnx", "archive": "r.zip", "url": web["url"] + "/z", "size": 1, "sha256": hashlib.sha256(Z.getvalue()).hexdigest()},
+        {"file": "other.exe", "platform": "nowhere", "url": "x", "size": 1, "sha256": ""}]})
+    s.ensure()
+    assert (tmp_path / "n/run/b.onnx").read_bytes() == b"inner" and s.progress() is None
+    assert sorted(p.name for p in (tmp_path / "n").iterdir()) == ["run"]

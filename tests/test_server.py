@@ -13,10 +13,10 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from server.__main__ import make_handler
-from server.blocks import blocks_from_markdown, clean_model_text
+from server.blocks import blocks_from_markdown
 from server.config import load_config
 from server.engines import ENGINES, EngineUnavailable, OCREngine, PageText
-from server.engines.nuqta import NuqtaEngine, fit_page
+from server.engines.nuqta import NuqtaEngine
 from server.jobs import Job, Processor
 from server.review import classify
 
@@ -42,9 +42,9 @@ class Fake(OCREngine):
         self.closed += 1
 
 
-def proc(can_batch=lambda: True, profile="cpu", **over):
+def proc(can_batch=lambda: True, **over):
     engines = {n: Fake(n, uploads=n == "mistral") for n in ENGINES} | over
-    return Processor({**load_config(), "profile": profile}, engines, can_batch)
+    return Processor(load_config(), engines, can_batch)
 
 
 def wait(job, state="done", t=5):
@@ -76,7 +76,7 @@ def test_manuscript_is_never_auto_or_reviewed():
 
 
 def test_markdown_html_table_and_think():
-    text = clean_model_text("<think>\n\n</think>\n# باب\n<table><tr><td>أ</td><td>١</td></tr></table>\nسطر\nتابع")
+    text = ("# باب\n<table><tr><td>أ</td><td>١</td></tr></table>\nسطر\nتابع")
     assert blocks_from_markdown(text) == [
         {"type": "heading", "text": "باب"}, {"type": "table", "rows": [["أ", "١"]]},
         {"type": "text", "text": "سطر تابع"}]
@@ -143,21 +143,53 @@ def openai_server():
     s.shutdown()
 
 
-def test_nuqta(openai_server):
+def test_nuqta_external_server(openai_server):
     cfg = load_config()
     e = NuqtaEngine({**cfg["engines"]["nuqta"], "endpoint": openai_server["url"]}, cfg)
+    assert e.check() is None and e.progress() is None
+    page = Image.effect_noise((600, 800), 80)
+    openai_server["content"] = "# باب\n\nنص"
+    assert e.recognize(page).blocks == [{"type": "heading", "text": "باب"}, {"type": "text", "text": "نص"}]
+    body = openai_server["requests"][0]
+    assert body["temperature"] == 0 and "Markdown" in json.dumps(body)
+    openai_server["content"] = "كلام مكرر " * 400  # النموذج دخل في حلقة
+    out = e.recognize(page)
+    assert out.flags == ["unreliable"] and len(out.blocks[0]["text"]) < 100
+    assert classify(out.blocks, False, out.flags)["status"] == "to_check"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="مشغّل وهمي بصيغة يونكس")
+def test_nuqta_managed_server(tmp_path):
+    """التنزيل ثم تشغيل الخادم عند الحاجة ثم إغلاقه، بمشغّل وهمي."""
+    cfg = load_config()
+    e = NuqtaEngine({**cfg["engines"]["nuqta"], "dir": str(tmp_path / "n")}, cfg)
+    assert "لم تُنزّل" in e.check() and not e.progress()["running"]
+    (tmp_path / "n/runner").mkdir(parents=True)
+    for f in e.store.files:
+        (tmp_path / "n" / f["file"]).write_text("x")
+    exe = tmp_path / "n/runner/llama-server"
+    exe.write_text(f"""#!{sys.executable}
+import json, os, sys
+from http.server import *
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): ...
+    def r(self, d):
+        b = json.dumps(d).encode(); self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self.r({{}})
+    def do_POST(self):
+        assert self.headers["Authorization"] == "Bearer " + os.environ["LLAMA_API_KEY"]
+        self.rfile.read(int(self.headers["Content-Length"])); self.r({{"choices": [{{"finish_reason": "stop", "message": {{"content": "نص"}}}}]}})
+HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), H).serve_forever()
+""")
+    exe.chmod(0o755)
     assert e.check() is None
     assert e.recognize(IMG).blocks == [{"type": "text", "text": "نص"}]
-    assert openai_server["requests"][0]["temperature"] == 0
-    openai_server["finish"] = "length"
-    with pytest.raises(EngineUnavailable):
+    proc_ = e.proc
+    e.close()
+    assert proc_.poll() is not None
+    exe.write_text("#!/bin/sh\nexit 1\n")
+    with pytest.raises(EngineUnavailable, match="الذاكرة"):
         e.recognize(IMG)
-
-
-def test_nuqta_image_size():
-    w, h = fit_page(Image.new("RGB", (1000, 1400))).size
-    assert 2_300_000 < w * h <= 2_400_000
-    assert fit_page(Image.new("RGB", (600, 60))).size == (600, 60)
 
 
 # --- الطابور ---
@@ -170,12 +202,6 @@ def test_auto_prefers_waraqa_and_never_uploads():
     with pytest.raises(EngineUnavailable):
         p.process(Job(IMG, "auto", allow_upload=True))
     assert p.engines["mistral"].calls == 0
-
-
-def test_tables_escalate_only_to_4b():
-    table = Fake("waraqa", "| أ | ب |")
-    assert proc(waraqa=table).process(Job(IMG, "auto"))["engine"] == "waraqa"
-    assert proc(waraqa=table, profile="gpu").process(Job(IMG, "auto"))["engine"] == "nuqta"
 
 
 def test_cloud_needs_consent():

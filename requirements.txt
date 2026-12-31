@@ -1,5 +1,5 @@
 waraqa==0.1.2
-huggingface-hub
+nuqta-ocr==0.4.0
 pillow
 numpy
 opencv-python-headless

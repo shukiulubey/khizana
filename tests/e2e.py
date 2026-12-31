@@ -4,6 +4,7 @@
     pip install playwright && python tests/e2e.py [مجلد لقطات الشاشة]
 """
 import io
+import subprocess
 import sys
 import tempfile
 import threading
@@ -90,12 +91,12 @@ def main():
 
         pg.goto(base + "#token=tok")
         assert "token" not in pg.url
-        expect(pg.get_by_role("heading", name="الخزانة فارغة")).to_be_visible()
+        expect(pg.get_by_role("heading", name="أضف أول كتاب إلى خزانتك")).to_be_visible()
         shot("01-empty")
 
         def add(*names):
             with pg.expect_file_chooser() as fc:
-                pg.locator("nav button.main").click()
+                pg.locator("main button.main", has_text="أضف كتاباً").click()
             fc.value.set_files([tmp / n for n in names])
 
         add("a.epub", "كتاب مصور.pdf")
@@ -109,7 +110,15 @@ def main():
         # ---- EPUB ----
         pg.locator(".shelf a", has_text="التجربة").click()
         expect(pg.locator(".where")).to_contain_text("الفصل الأول")
-        frame = lambda: next(f for f in reversed(pg.frames) if f.url.startswith("blob:"))  # noqa: E731
+        def frame():
+            """إطار الفصل الحالي. قد يُستبدل لحظة تغيير المظهر، فننتظره."""
+            for _ in range(50):
+                found = [f for f in pg.frames if f.url.startswith("blob:")]
+                if found:
+                    return found[-1]
+                pg.wait_for_timeout(100)
+            raise AssertionError("لم يظهر محتوى الكتاب")
+
         assert frame().evaluate("getComputedStyle(document.body).direction") == "rtl"
         assert frame().evaluate("document.fonts.ready.then(()=>document.fonts.check('20px \"Amiri Reader\"','نص') && [...document.fonts].some(f=>f.status=='loaded'))")
         pg.wait_for_timeout(500)
@@ -142,7 +151,7 @@ def main():
 
         # ---- كتاب مصور ----
         pg.get_by_role("button", name="المكتبة").click()
-        pg.locator(".shelf a", has_text="كتاب مصور").click()
+        pg.locator(".shelf a", has_text="كتاب مصور").last.click()
         expect(pg.locator(".where")).to_have_text("١ من ٣")
         pg.wait_for_timeout(700)
         ink = pg.evaluate("(()=>{const c=document.querySelector('canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<d.length;i+=4)n+=d[i]<100;return n})()")
@@ -166,8 +175,23 @@ def main():
         pg.get_by_role("button", name="خيارات الكتاب").click()
         pg.get_by_role("checkbox").check()
         shot("07-menu")
-        pg.get_by_role("button", name="استخرج نص الكتاب كله").click()
-        expect(pg.locator(".toast")).to_contain_text("اكتمل", timeout=15000)
+        pg.locator("dialog").get_by_role("button", name="إلغاء").click()
+
+        # التحويل إلى EPUB
+        pg.locator(".convert").click()
+        expect(pg.get_by_role("radio", name="مخطوط")).to_be_checked()
+        shot("07b-convert")
+        expect(pg.get_by_role("button", name="ابدأ التحويل")).to_be_in_viewport()
+        pg.get_by_role("button", name="ابدأ التحويل").click()
+        expect(pg.get_by_role("heading", name="الكتاب جاهز")).to_be_visible(timeout=20000)
+        with pg.expect_download() as dl:
+            pg.get_by_role("button", name="نزّل الملف").click()
+        made = SHOTS / "converted.epub"
+        dl.value.save_as(made)
+        assert dl.value.suggested_filename == "كتاب مصور.epub"
+        check = subprocess.run([sys.executable, "-m", "epubcheck", str(made)], capture_output=True, text=True)
+        if "No module" not in check.stderr:
+            assert "ERROR" not in check.stdout + check.stderr, check.stdout + check.stderr
         expect(pg.locator(".verdict strong")).to_have_text("راجعته بنفسك")
         pg.keyboard.press("ArrowLeft")
         expect(pg.locator(".where")).to_have_text("٢ من ٣")
@@ -177,7 +201,7 @@ def main():
         pg.goto(base + "#/settings")
         expect(pg.locator(".engines .ok")).to_have_count(3)
         shot("08-settings")
-        pg.locator("select").select_option("mistral")
+        pg.get_by_role("radio", name="Mistral").check()
         pg.goto(base + "#/review")
         expect(pg.locator(".log tbody tr")).to_have_count(2)
         shot("09-review")
@@ -189,17 +213,35 @@ def main():
 
         pg.goto(base + "#/")
         expect(pg.locator(".resume")).to_be_visible()
+        expect(pg.locator(".shelf .book")).to_have_count(4)
         pg.wait_for_timeout(400)
         shot("10-library")
+
+        # النسخة المحولة تُقرأ ككتاب نصي، ورابط الكتاب المصور يقود إليها
+        pg.get_by_role("link", name="اقرأ نسخة EPUB").click()
+        expect(pg.locator(".where")).not_to_be_empty()
+        pg.get_by_role("button", name="الفهرس").click()
+        shot("10b-converted-toc")
+        pg.locator(".toc button").first.click()
+        pg.wait_for_timeout(500)
+        shot("10c-converted")
+        text = " ".join(f.evaluate("document.body?.innerText ?? ''") for f in pg.frames if f.url.startswith("blob:"))
+        assert "نص صححته بيدي" in text or "الْعِلْمِ" in text, text[:200]
+        pg.goto(base + "#/")
+        pg.get_by_role("button", name="كتب نصية").click()
+        expect(pg.locator(".shelf .book")).to_have_count(2)
+        pg.get_by_role("button", name="الكل").click()
 
         # ---- هاتف ----
         pg.set_viewport_size({"width": 375, "height": 760})
         shot("11-phone-library")
         assert pg.evaluate("document.documentElement.scrollWidth") <= 375
-        pg.locator(".shelf a", has_text="كتاب مصور").click()
+        pg.locator(".shelf a", has_text="كتاب مصور").last.click()
         expect(pg.locator(".where")).to_contain_text("من ٣")
         pg.wait_for_timeout(700)
         shot("12-phone-scan")
+        box = pg.locator(".modes").bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= 375, box
         pg.goto(base + "#/")
         pg.locator(".shelf a", has_text="التجربة").click()
         expect(pg.locator(".where")).to_contain_text("الفصل")

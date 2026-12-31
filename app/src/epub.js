@@ -18,7 +18,7 @@ export const FONTS = {
   book: { label: 'خط الكتاب', css: null },
 }
 export const THEMES = {
-  day: { label: 'أبيض', bg: '#ffffff', fg: '#17201e', link: '#1e4a40', scheme: 'light' },
+  day: { label: 'أبيض', bg: '#fcfdfb', fg: '#17201e', link: '#1e4a40', scheme: 'light' },
   paper: { label: 'ورقي', bg: '#f4ecd8', fg: '#2e2518', link: '#8a2a1c', scheme: 'light' },
   night: { label: 'ليلي', bg: '#121715', fg: '#c9cfc8', link: '#d3ad58', scheme: 'dark' },
 }

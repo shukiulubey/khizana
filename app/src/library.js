@@ -48,31 +48,38 @@ async function build(files) {
   return out
 }
 
-export async function importFiles(list) {
+export async function importFiles(list, extra = {}) {
   const files = [...list]
   const images = files.filter(f => f.type.startsWith('image/')).sort((a, b) => a.name.localeCompare(b.name, 'ar', { numeric: true }))
   const groups = [...files.filter(f => /\.(epub|pdf)$/i.test(f.name)).map(f => [f]), ...(images.length ? [images] : [])]
-  if (!groups.length) return toast('الصيغ المدعومة الآن: EPUB و PDF والصور.', true)
+  if (!groups.length) { toast('الصيغ المدعومة الآن: EPUB و PDF والصور.', true); return [] }
   navigator.storage?.persist?.()
-  let added = 0
+  const added = []
   for (const g of groups) {
     try {
       const id = await idFor(g)
       if (await db.book(id)) { toast(`«${(await db.book(id)).title}» موجود في مكتبتك.`); continue }
-      await db.addBook({ id, ...await build(g) }, g.map(f => new Blob([f], { type: f.type })))
-      added++
+      await db.addBook({ id, ...await build(g), ...extra }, g.map(f => new Blob([f], { type: f.type })))
+      added.push(id)
     } catch (e) {
       console.error(e)
       toast(e.name === 'QuotaExceededError' ? 'لا توجد مساحة كافية على الجهاز.'
         : e.name === 'PasswordException' ? `«${g[0].name}» محمي بكلمة مرور.` : `تعذّر فتح «${g[0].name}»: الملف تالف أو غير مدعوم.`, true)
     }
   }
-  if (added) toast(added === 1 ? 'أُضيف الكتاب.' : 'أُضيفت الكتب.')
+  if (added.length && !extra.convertedFrom) toast(added.length === 1 ? 'أُضيف الكتاب.' : 'أُضيفت الكتب.')
+  return added
 }
 
 // غلاف على هيئة تجليد التراث (إطار وشمسة) لكل كتاب بلا غلاف
 const LEATHERS = ['#1e4a40', '#6b2320', '#23395b', '#4a3420', '#3c2b4f', '#2f3b34']
 const LOBES = 'M50 44c5 9 14 10 17 19 3 7-1 11-1 17s4 10 1 17c-3 9-12 10-17 19-5-9-14-10-17-19-3-7 1-11 1-17s-4-10-1-17c3-9 12-10 17-19z'
+/** الشمسة: زخرفة التجليد نفسها، تُستعمل مرة واحدة في الشريط الجانبي */
+export function ornament() {
+  const el = h('div', { class: 'ornament', 'aria-hidden': 'true' })
+  el.innerHTML = `<svg viewBox="25 30 50 90"><path d="${LOBES}"/><path d="${LOBES}" transform="translate(50 80) scale(.72) translate(-50 -80)"/><path d="${LOBES}" transform="translate(50 80) scale(.4) translate(-50 -80)"/><path d="M50 32v12M50 116v12"/></svg>`
+  return el
+}
 export function coverOf(book) {
   if (book.cover) {
     const url = URL.createObjectURL(book.cover)

@@ -1,6 +1,5 @@
 {
   "default_engine": "auto",
-  "profile": "cpu",
   "power": {
     "batch_requires_charger": true,
     "threads": 2,
@@ -58,24 +57,43 @@
       ]
     },
     "nuqta": {
-      "endpoint": "http://127.0.0.1:8080/v1",
-      "model": "nuqta",
+      "endpoint": null,
+      "model": "nuqta-0.8b",
       "dir": "~/.khizana/models/nuqta",
       "license": "Apache-2.0",
-      "profiles": {
-        "cpu": {
-          "repo": "SalahALHaismawi/Nuqta-Arabic-OCR-0.8B-GGUF",
-          "model_file": "nuqta-ocr-0.8b-Q4_K_M.gguf",
-          "mmproj_file": "nuqta-ocr-0.8b-mmproj-f16.gguf",
-          "size_mb": 765
+      "source": "https://huggingface.co/SalahALHaismawi/Nuqta-Arabic-OCR-0.8B-GGUF",
+      "model_file": "nuqta-ocr-0.8b-Q4_K_M.gguf",
+      "mmproj_file": "nuqta-ocr-0.8b-mmproj-f16.gguf",
+      "files": [
+        {
+          "file": "runner/llama-server.exe",
+          "platform": "win32",
+          "archive": "llama-b13373-bin-win-cpu-x64.zip",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13373/llama-b13373-bin-win-cpu-x64.zip",
+          "sha256": "0d3eefe9dde53825fd060ed2040deca259a031068a1a3ea0c0c2b74a216f875a",
+          "size": 27481335
         },
-        "gpu": {
-          "repo": "SalahALHaismawi/Nuqta-Arabic-OCR-4B-GGUF",
-          "model_file": "nuqta-ocr-4b-Q4_K_M.gguf",
-          "mmproj_file": "nuqta-ocr-4b-mmproj-f16.gguf",
-          "size_mb": 3570
+        {
+          "file": "runner/llama-server",
+          "platform": "linux",
+          "archive": "llama-b13373-bin-ubuntu-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13373/llama-b13373-bin-ubuntu-x64.tar.gz",
+          "sha256": "768a44402d4e9703e71533fd314de9a211e343cfe1663751ec8cc1f40c38636c",
+          "size": 24545027
+        },
+        {
+          "file": "nuqta-ocr-0.8b-mmproj-f16.gguf",
+          "url": "https://huggingface.co/SalahALHaismawi/Nuqta-Arabic-OCR-0.8B-GGUF/resolve/65f1372ac46f891145b453606af0659fd87e5913/nuqta-ocr-0.8b-mmproj-f16.gguf",
+          "sha256": "ca24aaf3a572147676411ba661f754eeadb66aa1daf8d133dc001e556370ed41",
+          "size": 204986688
+        },
+        {
+          "file": "nuqta-ocr-0.8b-Q4_K_M.gguf",
+          "url": "https://huggingface.co/SalahALHaismawi/Nuqta-Arabic-OCR-0.8B-GGUF/resolve/65f1372ac46f891145b453606af0659fd87e5913/nuqta-ocr-0.8b-Q4_K_M.gguf",
+          "sha256": "e68f6da1531330fa499e30f4b8d240936299ee6e1e2865dd01aa8ec482960f07",
+          "size": 559595520
         }
-      }
+      ]
     },
     "mistral": {
       "enabled": false,

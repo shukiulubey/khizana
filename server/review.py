@@ -3,7 +3,7 @@
 
 ثلاث حالات فقط يمنحها البرنامج، وليس بينها «محقق»:
   auto                   نص آلي لم يظهر فيه ما يستدعي المراجعة
-  to_check               فيه جدول أو أرقام أو أبيات أو صفحة بلا نص: يُراجع
+  to_check               فيه جدول أو أرقام أو أبيات، أو لا نص فيه، أو شكّ فيه المحرك نفسه: يُراجع
   unverified_manuscript  مخطوط: غير محقق مهما كانت النتيجة
 الحالة الرابعة «reviewed» يضعها القارئ بنفسه من التطبيق، ولا يصدرها هذا الملف أبداً.
 """
@@ -18,10 +18,10 @@ DIGITS = re.compile(r"[0-9٠-٩۰-۹]+")
 NOTE_MARK = re.compile(r"[(\[⦗﴿]\s*[0-9٠-٩۰-۹]{1,2}\s*[)\]⦘﴾]")
 
 
-def classify(blocks: list[dict], manuscript: bool) -> dict:
+def classify(blocks: list[dict], manuscript: bool, engine_flags: list[str] = ()) -> dict:
     kinds = {b["type"] for b in blocks}
     text = plain_text(blocks)
-    flags = []
+    flags = list(engine_flags)
     if manuscript:
         flags.append("manuscript")
     if "table" in kinds:

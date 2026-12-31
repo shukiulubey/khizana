@@ -106,6 +106,11 @@ def make_handler(processor: Processor, token: str, dist: Path = DIST):
             url = urlsplit(self.path)
             if not self._authorized():
                 return
+            parts = url.path.split("/")
+            if parts[:3] == ["", "api", "engines"] and parts[4:] == ["install"] and parts[3] in processor.engines:
+                processor.engines[parts[3]].install()
+                self.close_connection = True
+                return self._json(202, processor.status())
             if url.path != "/api/ocr":
                 return self._fail(404, "غير موجود")
             try:

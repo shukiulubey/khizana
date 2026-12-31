@@ -37,8 +37,13 @@ class WaraqaEngine(OCREngine):
             return "حزمة waraqa غير مثبتة. شغّل ملف البدء start مرة أخرى."
         return self.store.reason()
 
-    def prepare(self):
+    def progress(self):
+        return self.store.progress()
+
+    def install(self):
         self.store.start()
+
+    prepare = install  # المحرك الأساسي: تُنزّل ملفاته تلقائياً
 
     def recognize(self, image: Image.Image) -> PageText:
         from waraqa.book.analyze import analyze_page

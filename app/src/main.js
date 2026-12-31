@@ -7,8 +7,9 @@ import './style.css'
 import { PAGES, count, normalize, num, percent } from './arabic.js'
 import * as db from './db.js'
 import { dialog, download, h, icon, iconButton, pickFiles, toast } from './dom.js'
-import { coverOf, importFiles } from './library.js'
-import { ENGINE, FLAGS, STATUS, batch, status } from './ocr.js'
+import { convertDialog, saveBook } from './convert.js'
+import { coverOf, importFiles, ornament } from './library.js'
+import { FLAGS, STATUS, batch, install, status } from './ocr.js'
 import { openReader } from './reader.js'
 
 const root = document.getElementById('app')
@@ -18,51 +19,62 @@ let leave = null, visit = 0
 const link = location.hash.match(/^#token=([\w-]+)$/)
 if (link) { db.settings.set({ token: link[1], server: '' }); history.replaceState(null, '', location.pathname) }
 
-const nav = () => h('nav', {},
-  h('a', { href: '#/', class: 'brand' }, 'خِزانة'),
-  h('a', { href: '#/review' }, 'المراجعة'), h('a', { href: '#/settings' }, 'الإعدادات'),
-  h('button', { type: 'button', class: 'main', onclick: add }, icon('plus'), 'أضف كتاباً'))
+const ROUTES = [['', 'shelf', 'المكتبة'], ['review', 'flag', 'المراجعة'], ['settings', 'gear', 'الإعدادات']]
+/** الهيكل المشترك: شريط جانبي على الشاشات الواسعة، وسفلي على الهاتف */
+const frame = (current, ...content) => h('div', { class: 'frame' },
+  h('nav', { class: 'side', 'aria-label': 'أقسام التطبيق' }, h('a', { href: '#/', class: 'brand' }, 'خِزانة'),
+    ROUTES.map(([r, i, label]) => h('a', { href: `#/${r}`, 'aria-current': r === current && 'page' }, icon(i), label)), ornament()),
+  h('main', { class: 'page' }, content))
 
+const addButton = () => h('button', { type: 'button', class: 'main', onclick: add }, icon('plus'), 'أضف كتاباً')
 async function add() {
   const files = await pickFiles('.epub,.pdf,application/epub+zip,application/pdf,image/png,image/jpeg,image/webp', true)
   if (files.length) { toast('تجري إضافة الكتاب…'); await importFiles(files); route() }
 }
 
+const KINDS = { all: 'الكل', epub: 'كتب نصية', scan: 'كتب مصورة' }
+let kind = 'all'
 async function library() {
-  const all = await db.books()
-  const page = h('div', { class: 'page' }, nav())
-  if (!all.length) {
-    page.append(h('section', { class: 'empty' }, coverOf({ title: 'كتابك الأول' }),
-      h('div', {}, h('h1', {}, 'الخزانة فارغة'),
-        h('p', {}, 'أضف كتاب EPUB، أو كتاباً مصوراً بصيغة PDF، أو صور صفحات. الكتب تبقى على جهازك.'),
-        h('button', { type: 'button', class: 'main', onclick: add }, icon('plus'), 'أضف كتاباً'))))
-    return page
+  const [all, pages] = await Promise.all([db.books(), db.pageCounts()])
+  if (!all.length) return frame('', h('section', { class: 'empty' }, coverOf({ title: 'كتابك الأول' }),
+    h('div', {}, h('h1', {}, 'أضف أول كتاب إلى خزانتك'),
+      h('p', {}, 'افتح كتاب EPUB واقرأه مباشرة، أو أضف كتاباً مصوراً (PDF أو صور صفحات) ليحوّله التطبيق إلى كتاب نصي مريح. كتبك تبقى على جهازك.'), addButton())))
+
+  const last = all.find(b => b.openedAt)
+  const grid = h('div', { class: 'shelf' }), tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'نوع الكتب' })
+  const search = h('input', { type: 'search', placeholder: 'ابحث بالعنوان أو المؤلف', 'aria-label': 'ابحث في مكتبتك', oninput: () => draw() })
+  const card = b => {
+    const scan = b.format !== 'epub', done = pages.get(b.id) ?? 0, made = scan && all.find(x => x.convertedFrom === b.id)
+    return h('article', { class: 'book' },
+      h('a', { href: `#/book/${b.id}` }, coverOf(b), h('strong', {}, b.title), b.author && h('span', { class: 'author' }, b.author)),
+      h('p', { class: 'facts' }, scan ? `${count(b.pages, PAGES)}${done ? `، استُخرج نص ${num(done)}` : ''}` : b.convertedFrom ? 'محوّل من كتاب مصور' : 'كتاب نصي'),
+      scan && !made && h('button', { type: 'button', onclick: () => convertDialog(b) }, 'حوّل إلى EPUB'),
+      made && h('a', { class: 'button', href: `#/book/${made.id}` }, 'اقرأ نسخة EPUB'),
+      iconButton('more', `خيارات ${b.title}`, () => edit(b), { class: 'icon menu' }))
   }
-  const [last] = all
-  if (last.openedAt) page.append(h('a', { class: 'resume', href: `#/book/${last.id}` }, coverOf(last),
-    h('div', {}, h('small', {}, 'تابع القراءة'), h('h1', {}, last.title), last.author && h('p', {}, last.author),
-      h('div', { class: 'bar' }, h('i', { style: `width:${last.progress * 100}%` })), h('small', {}, percent(last.progress)))))
-  const grid = h('div', { class: 'shelf' })
-  const draw = q => {
-    const want = normalize(q).text.trim()
-    const list = all.filter(b => normalize(`${b.title} ${b.author}`).text.includes(want))
-    grid.replaceChildren(...list.map(b => h('div', { class: 'book' },
-      h('a', { href: `#/book/${b.id}` }, coverOf(b), h('strong', {}, b.title), b.author && h('span', {}, b.author),
-        h('small', {}, [{ epub: 'EPUB', pdf: 'PDF', images: 'صور' }[b.format], b.pages && count(b.pages, PAGES), b.manuscript && 'مخطوط'].filter(Boolean).join('، '))),
-      iconButton('more', `خيارات ${b.title}`, () => edit(b)))))
-    if (!list.length) grid.append(h('p', { class: 'hint' }, 'لا يوجد كتاب بهذا الاسم.'))
+  const draw = () => {
+    const want = normalize(search.value).text.trim()
+    tabs.replaceChildren(...Object.entries(KINDS).map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(kind === k), onclick: () => { kind = k; draw() } }, l)))
+    const list = all.filter(b => (kind === 'all' || (kind === 'epub') === (b.format === 'epub')) && normalize(`${b.title} ${b.author}`).text.includes(want))
+    grid.replaceChildren(...(list.length ? list.map(card) : [h('p', { class: 'hint' }, want ? 'لا يوجد كتاب بهذا الاسم.' : 'لا توجد كتب من هذا النوع بعد.')]))
   }
-  page.append(h('div', { class: 'shelf-head' }, h('h2', {}, `الكتب (${num(all.length)})`),
-    h('input', { type: 'search', placeholder: 'ابحث في مكتبتك', 'aria-label': 'ابحث في مكتبتك', oninput: e => draw(e.target.value) })), grid)
-  draw('')
-  return page
+  draw()
+  return frame('',
+    h('header', { class: 'top' }, h('h1', {}, 'المكتبة'), search, addButton()),
+    last && h('section', { class: 'resume' }, h('a', { href: `#/book/${last.id}`, tabindex: '-1', 'aria-hidden': 'true' }, coverOf(last)),
+      h('div', {}, h('h2', {}, last.title), last.author && h('p', { class: 'author' }, last.author),
+        h('div', { class: 'bar' }, h('i', { style: `width:${last.progress * 100}%` })),
+        h('p', { class: 'facts' }, last.progress >= 0.995 ? 'أنهيت هذا الكتاب' : `قرأت ${percent(last.progress)} منه`),
+        h('a', { class: 'button main', href: `#/book/${last.id}` }, 'تابع القراءة'))),
+    tabs, grid)
 }
 
 async function edit(b) {
   const title = h('input', { value: b.title }), author = h('input', { value: b.author ?? '' })
   title.value = b.title
   const act = await dialog('بيانات الكتاب', h('div', { class: 'form' }, h('label', {}, 'العنوان', title), h('label', {}, 'المؤلف', author)),
-    [{ label: 'احفظ', value: 'save', class: 'main' }, { label: 'احذف الكتاب', value: 'delete', class: 'danger' }])
+    [{ label: 'احفظ', value: 'save', class: 'main' }, b.format === 'epub' && { label: 'نزّل ملف EPUB', value: 'file' }, { label: 'احذف الكتاب', value: 'delete', class: 'danger' }].filter(Boolean))
+  if (act === 'file') return saveBook(b)
   if (act === 'save') await db.patchBook(b.id, { title: title.value.trim() || b.title, author: author.value.trim() })
   if (act === 'delete') {
     const sure = await dialog(`حذف «${b.title}»؟`, h('p', {}, 'يُحذف الكتاب من التطبيق مع نصه المستخرج ومراجعاتك. ملفك الأصلي خارج التطبيق لا يتأثر.'),
@@ -76,10 +88,10 @@ async function review() {
   const names = new Map((await db.books()).map(b => [b.id, b.title]))
   const all = (await db.allPages()).filter(p => names.has(p.book))
   const waiting = all.filter(p => p.status === 'to_check' || p.status === 'unverified_manuscript')
-  const page = h('div', { class: 'page' }, nav(), h('h1', {}, 'سجل المراجعة'),
+  const content = [h('header', { class: 'top' }, h('h1', {}, 'المراجعة')),
     h('p', { class: 'lead' }, waiting.length ? `تنتظر المراجعة: ${count(waiting.length, PAGES)}. مجموع ما استُخرج نصه: ${count(all.length, PAGES)}.`
-      : 'لا توجد صفحات تنتظر المراجعة. الصفحات التي فيها جداول أو أرقام أو أبيات، وكل صفحات المخطوطات، تظهر هنا بعد استخراج نصها.'))
-  if (!waiting.length) return page
+      : 'لا توجد صفحات تنتظر المراجعة. الصفحات التي فيها جداول أو أرقام أو أبيات، وكل صفحات المخطوطات، تظهر هنا بعد استخراج نصها.')]
+  if (!waiting.length) return frame('review', ...content)
   const body = h('tbody')
   const draw = f => body.replaceChildren(...waiting.filter(p => !f || p.flags.includes(f)).map(p => h('tr', {},
     h('td', {}, h('a', { href: `#/book/${p.book}/${p.page}` }, names.get(p.book))), h('td', {}, num(p.page)),
@@ -88,39 +100,60 @@ async function review() {
   const present = Object.entries(FLAGS).filter(([k]) => waiting.some(p => p.flags.includes(k)))
   const filter = h('select', { 'aria-label': 'السبب', onchange: e => draw(e.target.value) }, h('option', { value: '' }, 'كل الأسباب'), present.map(([k, l]) => h('option', { value: k }, l)))
   draw('')
-  page.append(h('div', { class: 'row' }, filter, h('button', {
+  content.push(h('div', { class: 'row' }, filter, h('button', {
     type: 'button', onclick: () => download('to_check.json', waiting.map(({ book, page, status, flags, engine }) => ({ book: names.get(book), page, status, flags, engine }))),
   }, 'صدّر to_check.json')),
   h('div', { class: 'table-wrap' }, h('table', { class: 'log' }, h('thead', {}, h('tr', {}, ['الكتاب', 'الصفحة', 'الحالة', 'السبب'].map(x => h('th', {}, x)))), body)))
-  return page
+  return frame('review', ...content)
 }
 
+const ABOUT = {
+  auto: ['تلقائي', 'يختار المحرك المناسب، ولا يرفع شيئاً إلى الإنترنت.'],
+  waraqa: ['ورقة', 'سريع: ثوانٍ للصفحة. مناسب للكتب المطبوعة، ومعه قارئ خاص بالطبعات القديمة.'],
+  nuqta: ['نقطة', 'المحرك الذي توصي به قناة Python Arabic. دقيق في المطبوع الحديث والتشكيل والجداول، وأبطأ: نحو دقيقة للصفحة. يحتاج ذاكرة نحو ٢ غيغابايت.'],
+  mistral: ['Mistral', 'سحابي مدفوع. يرسل صور الصفحات إلى الإنترنت بعد موافقتك.'],
+}
 async function settingsPage() {
   const s = db.settings.get()
-  const engines = h('div', { class: 'engines', role: 'status' }, 'يجري الاتصال بالخدمة…')
+  const engines = h('div', { class: 'engines', role: 'radiogroup', 'aria-label': 'محرك استخراج النص' }), note = h('p', { class: 'hint', role: 'status' }, 'يجري الاتصال بالخدمة…')
   const server = h('input', { value: s.server, dir: 'ltr', placeholder: 'http://192.168.1.20:8765', inputmode: 'url' })
   const token = h('input', { value: s.token, dir: 'ltr', autocomplete: 'off' })
-  const engine = h('select', { onchange: () => { db.settings.set({ engine: engine.value }) } }, Object.entries(ENGINE).map(([v, l]) => h('option', { value: v, selected: v === s.engine }, l)))
-  const check = async () => {
+  let seen = ''
+  const draw = st => {
+    const sig = JSON.stringify([st, db.settings.get().engine])
+    if (sig === seen) return // لا نعيد الرسم بلا تغيير، حتى لا يضيع التركيز
+    seen = sig
+    engines.replaceChildren(...Object.entries(ABOUT).map(([name, [label, text]]) => {
+      const e = st?.engines[name], p = e?.progress
+      const input = h('input', { type: 'radio', name: 'engine', value: name, checked: db.settings.get().engine === name, disabled: name !== 'auto' && !e?.ready, onchange: () => { db.settings.set({ engine: name }); toast(`المحرك المستعمل: ${label}`) } })
+      return h('div', { class: 'engine' }, h('label', {}, input, h('span', {}, h('strong', {}, label), h('small', {}, text))),
+        p?.running ? h('div', { class: 'progress' }, h('div', { class: 'bar' }, h('i', { style: `width:${p.percent}%` })),
+          h('small', {}, p.error ? `${p.error}. تُعاد المحاولة تلقائياً.` : `${percent(p.percent / 100)} من ${num(p.megabytes)} ميغابايت، بسرعة ${num(p.speed)} كيلوبايت في الثانية`))
+          : p ? h('button', { type: 'button', onclick: async () => { try { await install(name); check() } catch (x) { toast(x.message, true) } } }, `نزّل (${num(p.megabytes)} ميغابايت)`)
+            : e && (e.ready ? h('small', { class: 'ok' }, 'جاهز') : h('small', {}, e.reason)))
+    }))
+  }
+  const check = async (loop = false) => {
     try {
       const st = await status()
-      engines.replaceChildren(...Object.entries(st.engines).map(([n, e]) => h('div', { class: e.ready ? 'ok' : 'off' }, h('strong', {}, n), h('span', {}, e.ready ? 'جاهز' : e.reason))),
-        st.paused ? h('p', {}, 'المعالجة متوقفة مؤقتاً حتى يُوصل الشاحن.') : '')
-      if (!st.engines.waraqa.ready) setTimeout(() => engines.isConnected && check(), 3000) // نتابع تقدم التنزيل
-    } catch (e) { engines.replaceChildren(h('div', { class: 'off' }, h('span', {}, e.message))) }
+      note.textContent = st.paused ? 'المعالجة متوقفة مؤقتاً حتى يُوصل الشاحن.' : 'الخدمة متصلة.'
+      draw(st)
+    } catch (e) { note.textContent = e.message; draw(null) }
+    if (loop) setTimeout(() => engines.isConnected && check(true), 2500)
   }
-  check()
-  return h('div', { class: 'page narrow' }, nav(), h('h1', {}, 'الإعدادات'),
-    h('section', {}, h('h2', {}, 'استخراج النص من الصور'), h('p', { class: 'lead' }, 'القراءة تعمل دون هذه الخدمة. تحتاجها فقط لتحويل الصفحات المصورة إلى نص.'),
-      engines, h('div', { class: 'form' }, h('label', {}, 'المحرك', engine,
-        h('small', {}, 'التلقائي يستعمل waraqa للمطبوع و nuqta للمخطوط إن كان يعمل، ولا يرفع شيئاً إلى الإنترنت.')),
-      h('label', {}, 'عنوان الخدمة', server, h('small', {}, 'اتركه فارغاً إذا كانت الخدمة تعمل على هذا الحاسوب نفسه.')), h('label', {}, 'رمز الربط', token, h('small', {}, 'يظهر في نافذة الخدمة عند تشغيلها.')),
-      h('button', { type: 'button', class: 'main', onclick: () => {
-        const v = server.value.trim()
-        if (v && !/^https?:\/\/[^\s/]+/.test(v)) return toast('اكتب العنوان كاملاً، ويبدأ بـ http://', true)
-        db.settings.set({ server: v, token: token.value.trim() }); check()
-      } }, 'احفظ واختبر الاتصال'))),
-    h('section', {}, h('h2', {}, 'نسخة احتياطية'), h('p', { class: 'lead' }, 'تشمل موضع القراءة والنصوص المستخرجة وتصحيحاتك. لا تشمل ملفات الكتب: أضفها إلى الجهاز الآخر أولاً، ثم استعد النسخة.'),
+  draw(null)
+  setTimeout(() => check(true))
+  return frame('settings', h('header', { class: 'top' }, h('h1', {}, 'الإعدادات')),
+    h('section', { class: 'narrow' }, h('h2', {}, 'محرك استخراج النص'), h('p', { class: 'lead' }, 'يحوّل صور الصفحات إلى نص. القراءة نفسها لا تحتاجه.'), engines, note,
+      h('details', {}, h('summary', {}, 'ربط الهاتف أو جهاز آخر'), h('div', { class: 'form' },
+        h('label', {}, 'عنوان الخدمة', server, h('small', {}, 'اتركه فارغاً إذا كانت الخدمة تعمل على هذا الجهاز نفسه.')),
+        h('label', {}, 'رمز الربط', token, h('small', {}, 'يظهر في نافذة الخدمة عند تشغيلها.')),
+        h('button', { type: 'button', class: 'main', onclick: () => {
+          const v = server.value.trim()
+          if (v && !/^https?:\/\/[^\s/]+/.test(v)) return toast('اكتب العنوان كاملاً، ويبدأ بـ http://', true)
+          db.settings.set({ server: v, token: token.value.trim() }); check()
+        } }, 'احفظ واختبر الاتصال')))),
+    h('section', { class: 'narrow' }, h('h2', {}, 'نسخة احتياطية'), h('p', { class: 'lead' }, 'تشمل موضع القراءة والنصوص المستخرجة وتصحيحاتك. لا تشمل ملفات الكتب: أضفها إلى الجهاز الآخر أولاً، ثم استعد النسخة.'),
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: backup }, 'احفظ نسخة'), h('button', { type: 'button', onclick: restore }, 'استعد نسخة'))))
 }
 
@@ -177,6 +210,7 @@ async function route() {
   }
 }
 
+batch.addEventListener('converted', () => { if (!location.hash.startsWith('#/book')) route() })
 addEventListener('hashchange', route)
 addEventListener('dragover', e => e.preventDefault())
 addEventListener('drop', async e => { e.preventDefault(); if (e.dataTransfer.files.length) { await importFiles(e.dataTransfer.files); if (!location.hash.startsWith('#/book')) route() } })

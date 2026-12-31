@@ -65,7 +65,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     cfg = load_config()
     nuqta = cfg["engines"]["nuqta"]
-    nuqta["endpoint"], nuqta["model"] = a.endpoint or nuqta["endpoint"], a.model or nuqta["model"]
+    nuqta["endpoint"], nuqta["model"] = a.endpoint or nuqta.get("endpoint"), a.model or nuqta["model"]
     out = a.out or a.pdf.with_suffix(".ocr.json")
     sys.exit(bool(run(a.pdf, out, Processor(cfg), a.engine, a.manuscript, a.first, a.last)))
 

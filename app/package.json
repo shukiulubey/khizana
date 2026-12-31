@@ -19,6 +19,7 @@
     "@fontsource/amiri": "^6.0.0",
     "@fontsource/ibm-plex-sans-arabic": "^6.0.0",
     "@fontsource/scheherazade-new": "^6.0.0",
+    "fflate": "^0.8.4",
     "foliate-js": "^1.0.1",
     "idb": "^8.0.4",
     "pdfjs-dist": "^6.5.438"

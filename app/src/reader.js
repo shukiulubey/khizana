@@ -2,6 +2,7 @@ import 'foliate-js/view.js'
 import { PAGES, count, excerpt, findAll, num, percent } from './arabic.js'
 import * as db from './db.js'
 import { dialog, download, h, iconButton, pickFiles, toast } from './dom.js'
+import { convertDialog } from './convert.js'
 import { FONTS, THEMES, openEpub, readerCSS, searchEpub } from './epub.js'
 import { ENGINE, FLAGS, STATUS, batch, plain, recognize } from './ocr.js'
 import { openPages } from './pages.js'
@@ -164,7 +165,7 @@ async function scanController({ book, blobs, stage, shell, moved, key, startPage
   const imagePane = h('div', { class: 'image-pane' }, sheet), textPane = h('section', { class: 'text-pane', 'aria-label': 'النص المستخرج' })
   const modes = h('div', { class: 'modes', role: 'group', 'aria-label': 'طريقة العرض' })
   stage.append(h('div', { class: 'scan' }, imagePane, textPane))
-  tools.append(modes)
+  tools.append(modes, h('button', { type: 'button', class: 'main convert', onclick: () => convertDialog(book) }, 'حوّل إلى EPUB'))
 
   const drawModes = () => modes.replaceChildren(...[['image', 'صورة'], ['both', 'صورة ونص'], ['text', 'نص']].map(([v, l]) =>
     h('button', { type: 'button', 'aria-pressed': String(mode === v), onclick: () => { mode = v; book.mode = v; db.patchBook(book.id, { mode }); show() } }, l)))
@@ -217,7 +218,7 @@ async function scanController({ book, blobs, stage, shell, moved, key, startPage
     const reviewed = data.status === 'reviewed'
     const bar = h('div', { class: `verdict ${data.status}` }, h('strong', {}, STATUS[data.status]),
       !reviewed && data.flags.filter(f => f !== 'manuscript').map(f => h('span', { class: 'flag' }, FLAGS[f])),
-      h('span', { class: 'by' }, data.engine),
+      h('span', { class: 'by' }, `المحرك: ${ENGINE[data.engine] ?? data.engine}`),
       editing ? null : h('button', { type: 'button', onclick: () => { editing = true; drawText() } }, 'صحّح'),
       !editing && !reviewed && h('button', { type: 'button', onclick: () => saveReview() }, 'راجعته'),
       !editing && h('button', { type: 'button', disabled: busy, onclick: rerun }, busy ? 'يعالج…' : 'أعد الاستخراج'))
@@ -246,7 +247,7 @@ async function scanController({ book, blobs, stage, shell, moved, key, startPage
   }
   const consent = async () => {
     if (db.settings.get().engine !== 'mistral' || book.allowUpload) return true
-    const ok = await dialog('رفع صفحات هذا الكتاب؟', h('p', {}, 'المحرك المختار mistral سحابي: سترسل صور صفحات هذا الكتاب إلى خوادم شركة Mistral. الموافقة تخص هذا الكتاب وحده.'),
+    const ok = await dialog('رفع صفحات هذا الكتاب؟', h('p', {}, 'المحرك المختار Mistral سحابي: سترسل صور صفحات هذا الكتاب إلى خوادم شركة Mistral. الموافقة تخص هذا الكتاب وحده.'),
       [{ label: 'أوافق على الرفع', value: 'yes', class: 'main' }])
     if (ok !== 'yes') return false
     book.allowUpload = true
@@ -298,24 +299,16 @@ async function scanController({ book, blobs, stage, shell, moved, key, startPage
       const running = batch.job?.id === book.id
       const manuscript = h('input', { type: 'checkbox', checked: !!book.manuscript })
       manuscript.addEventListener('change', async () => {
-        book.manuscript = manuscript.checked
-        await db.patchBook(book.id, { manuscript: book.manuscript })
-        // النصوص السابقة يجب ألا تبقى موسومة كنص مطبوع
-        for (const p of await db.pages(book.id)) {
-          if (p.status === 'reviewed') continue
-          const flags = p.flags.filter(f => f !== 'manuscript')
-          await db.putPage({ ...p, flags: book.manuscript ? ['manuscript', ...flags] : flags, status: book.manuscript ? 'unverified_manuscript' : flags.length ? 'to_check' : 'auto' })
-        }
+        await db.setManuscript(book, manuscript.checked)
         if (!editing) show()
       })
       const choice = await dialog('خيارات الكتاب', h('div', {},
         h('label', { class: 'check' }, manuscript, h('span', {}, 'هذا الكتاب مخطوط', h('small', {}, 'تُوسم كل صفحاته «غير محقق» حتى تراجعها أنت.'))),
-        h('p', { class: 'hint' }, `المحرك الحالي: ${ENGINE[db.settings.get().engine]}. المعالجة الكاملة تتوقف مؤقتاً إذا فُصل الشاحن.`)),
-      [running ? { label: 'أوقف معالجة الكتاب', value: 'stop' } : { label: 'استخرج نص الكتاب كله', value: 'all', class: 'main' },
-        { label: 'استورد نتائج Colab', value: 'import' }, { label: 'صدّر النص والمراجعات', value: 'export' }])
+        h('p', { class: 'hint' }, `المحرك الحالي: ${ENGINE[db.settings.get().engine]}. يمكنك تغييره من الإعدادات.`)),
+      [!batch.job && { label: 'حوّل إلى EPUB', value: 'convert', class: 'main' }, running && { label: 'أوقف معالجة الكتاب', value: 'stop' },
+        { label: 'استورد نتائج Colab', value: 'import' }, { label: 'صدّر النص والمراجعات', value: 'export' }].filter(Boolean))
       if (choice === 'stop') batch.job?.stop.abort()
-      if (choice === 'all' && await consent())
-        batch.start(book).then(done => done && toast('اكتمل استخراج نص الكتاب.')).catch(e => toast(e.message, true))
+      if (choice === 'convert') convertDialog(book)
       if (choice === 'export') download(`${book.title}.ocr.json`, { format: 'khizana-ocr/1', book: { id: book.id, title: book.title }, pages: await db.pages(book.id) })
       if (choice === 'import') {
         const [f] = await pickFiles('.json')

@@ -1,6 +1,6 @@
 # خِزانة
 
-قارئ كتب عربي للويب وأندرويد وسطح المكتب. يعرض EPUB بخطوط عربية واتجاه صحيح، ويعرض الكتب المصورة بصورها الأصلية مع نص مستخرج اختياري.
+قارئ كتب عربي للويب وأندرويد وسطح المكتب. يعرض EPUB بخطوط عربية واتجاه صحيح، ويعرض الكتب المصورة بصورها الأصلية مع نص مستخرج اختياري، ويحوّلها إلى كتب EPUB.
 
 «خِزانة» اسم مؤقت. لتغييره: `app/index.html` و`app/capacitor.config.json` و`desktop/package.json`.
 
@@ -25,4 +25,4 @@ python tests/e2e.py shots            # التطبيق كاملاً في متصف
 
 ## المكونات الخارجية
 
-foliate-js (MIT)، PDF.js (Apache-2.0)، waraqa وwaraqa-turath-h96 وPP-OCRv6 (Apache-2.0)، nuqta (Apache-2.0)، خطوط أميري وشهرزاد ونوتو نسخ وIBM Plex (OFL).
+foliate-js (MIT)، PDF.js (Apache-2.0)، waraqa وwaraqa-turath-h96 وPP-OCRv6 ونقطة (Apache-2.0)، llama.cpp (MIT)، خطوط أميري وشهرزاد ونوتو نسخ وIBM Plex (OFL).
