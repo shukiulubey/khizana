@@ -4,6 +4,7 @@ import * as db from './db.js'
 import { dialog, download, h, iconButton, pickFiles, toast } from './dom.js'
 import { convertDialog } from './convert.js'
 import { FONTS, THEMES, openEpub, readerCSS, searchEpub } from './epub.js'
+import { siteBooks } from './library.js'
 import { ENGINE, FLAGS, STATUS, batch, plain, recognize } from './ocr.js'
 import { openPages } from './pages.js'
 
@@ -165,7 +166,8 @@ async function scanController({ book, blobs, stage, shell, moved, key, startPage
   const imagePane = h('div', { class: 'image-pane' }, sheet), textPane = h('section', { class: 'text-pane', 'aria-label': 'النص المستخرج' })
   const modes = h('div', { class: 'modes', role: 'group', 'aria-label': 'طريقة العرض' })
   stage.append(h('div', { class: 'scan' }, imagePane, textPane))
-  tools.append(modes, h('button', { type: 'button', class: 'main convert', onclick: () => convertDialog(book) }, 'حوّل إلى EPUB'))
+  const hosted = !!await siteBooks()
+  tools.append(modes, !hosted && h('button', { type: 'button', class: 'main convert', onclick: () => convertDialog(book) }, 'حوّل إلى EPUB') || '')
 
   const drawModes = () => modes.replaceChildren(...[['image', 'صورة'], ['both', 'صورة ونص'], ['text', 'نص']].map(([v, l]) =>
     h('button', { type: 'button', 'aria-pressed': String(mode === v), onclick: () => { mode = v; book.mode = v; db.patchBook(book.id, { mode }); show() } }, l)))
@@ -211,8 +213,8 @@ async function scanController({ book, blobs, stage, shell, moved, key, startPage
     textPane.style.cssText = `font-size:${s.size}px;line-height:${s.leading};font-family:${FONTS[s.font].css ?? '"Amiri Reader"'},"Amiri",serif`
     if (!data) {
       textPane.replaceChildren(h('div', { class: 'blank' },
-        h('p', {}, busy ? 'يجري استخراج نص هذه الصفحة…' : 'لم يُستخرج نص هذه الصفحة بعد.'),
-        !busy && h('button', { type: 'button', class: 'main', onclick: run }, 'استخرج النص')))
+        h('p', {}, busy ? 'يجري استخراج نص هذه الصفحة…' : hosted ? 'استخراج النص غير متاح في الموقع. صورة الصفحة تبقى مقروءة.' : 'لم يُستخرج نص هذه الصفحة بعد.'),
+        !busy && !hosted && h('button', { type: 'button', class: 'main', onclick: run }, 'استخرج النص')))
       return
     }
     const reviewed = data.status === 'reviewed'
@@ -305,7 +307,7 @@ async function scanController({ book, blobs, stage, shell, moved, key, startPage
       const choice = await dialog('خيارات الكتاب', h('div', {},
         h('label', { class: 'check' }, manuscript, h('span', {}, 'هذا الكتاب مخطوط', h('small', {}, 'تُوسم كل صفحاته «غير محقق» حتى تراجعها أنت.'))),
         h('p', { class: 'hint' }, `المحرك الحالي: ${ENGINE[db.settings.get().engine]}. يمكنك تغييره من الإعدادات.`)),
-      [!batch.job && { label: 'حوّل إلى EPUB', value: 'convert', class: 'main' }, running && { label: 'أوقف معالجة الكتاب', value: 'stop' },
+      [!hosted && !batch.job && { label: 'حوّل إلى EPUB', value: 'convert', class: 'main' }, running && { label: 'أوقف معالجة الكتاب', value: 'stop' },
         { label: 'استورد نتائج Colab', value: 'import' }, { label: 'صدّر النص والمراجعات', value: 'export' }].filter(Boolean))
       if (choice === 'stop') batch.job?.stop.abort()
       if (choice === 'convert') convertDialog(book)

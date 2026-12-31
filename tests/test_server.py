@@ -309,3 +309,31 @@ def test_batch_resumes(tmp_path):
     pages = json.loads(out.read_text())["pages"]
     assert [x["page"] for x in pages] == [1, 2, 3] and p.engines["waraqa"].calls == 3
     assert {x["status"] for x in pages} == {"unverified_manuscript"}
+
+
+# --- مكتبة الموقع ---
+
+def test_library_converts_resumes_and_survives_bad_book(tmp_path):
+    pytest.importorskip("pypdfium2")
+    from server.library import main, sources, split_name
+
+    assert split_name("العقد الثمين - أحمد كمال (مخطوط)") == ("العقد الثمين", "أحمد كمال", True)
+    pdf, out = tmp_path / "pdf", tmp_path / "library"
+    pdf.mkdir()
+    IMG.save(pdf / "كتاب - مؤلف.pdf", save_all=True, append_images=[IMG, IMG])
+    (pdf / "تالف.pdf").write_bytes(b"%PDF junk")
+    p = proc()
+    assert main(p, ["--pdf", str(pdf), "--out", str(out), "--minutes", "0"]) == 2
+    assert main(p, ["--pdf", str(pdf), "--out", str(out)]) == 1  # التالف وحده
+    book = json.loads(next(out.glob("*/book.json")).read_text(encoding="utf-8"))
+    assert book["complete"] and book["done"] == 3 and book["author"] == "مؤلف"
+    calls = p.engines["waraqa"].calls
+    main(p, ["--pdf", str(pdf), "--out", str(out)])
+    assert p.engines["waraqa"].calls == calls  # المكتمل لا يُعاد
+
+
+def test_library_links(tmp_path):
+    from server.library import sources
+
+    (tmp_path / "links.txt").write_text("# تعليق\nاسم - مؤلف | https://x.example/a.pdf\nبلا رابط\nخطر | file:///etc/passwd\n", encoding="utf-8")
+    assert list(sources(tmp_path)) == [("اسم - مؤلف", None, "https://x.example/a.pdf")]

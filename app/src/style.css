@@ -68,6 +68,9 @@ a{color:var(--link)}
 .book .menu{position:absolute;top:.4rem;inset-inline-end:.4rem;background:#0a1511b8;color:#fff;border-radius:50%}
 .book .menu:hover{background:#0a1511}
 @media(hover:hover){.book .menu{opacity:0}.book:hover .menu,.book .menu:focus-visible{opacity:1}}
+.cover-button{display:grid;width:100%;padding:0;border:0;background:none;text-align:start;justify-items:start;align-content:start;font-size:inherit}
+.book>button.cover-button{padding:0;margin:0;font-size:inherit}
+.page h2{font-size:1.25rem;margin-bottom:.5rem}
 .empty{display:grid;grid-template-columns:minmax(120px,230px) minmax(0,1fr);gap:clamp(1.25rem,5vw,4rem);align-items:center;min-height:80dvh}
 .empty h1{font-size:clamp(1.7rem,4.5vw,2.9rem)}
 .empty p{margin:.75rem 0 1.75rem;max-width:46ch;color:var(--soft);font-size:1.05rem}

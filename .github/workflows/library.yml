@@ -1,0 +1,49 @@
+# يحوّل كتب مجلد pdf/ إلى EPUB، ثم ينشر موقع القراءة
+name: library
+on:
+  push:
+    branches: [main]
+    paths: ['pdf/**', 'library/**', 'app/**', 'server/**', '.github/workflows/library.yml']
+  workflow_dispatch:
+concurrency: { group: library, cancel-in-progress: false }
+permissions: { contents: write, pages: write, id-token: write }
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13', cache: pip }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with: { path: ~/.khizana/models/waraqa, key: "waraqa-${{ hashFiles('config/models.json') }}" }
+      - run: pip install -r requirements.txt
+      - run: python -m server.library --minutes 300 --threads 4
+      - run: npm ci && node scripts/make-library.mjs
+        working-directory: app
+      - name: حفظ النتائج
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add library
+          git diff --cached --quiet || git commit -m "كتب محوّلة"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 5; done
+          exit 1
+  site:
+    needs: convert
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npm run build && node scripts/site.mjs
+        working-directory: app
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: app/dist }
+      - id: deploy
+        uses: actions/deploy-pages@v4

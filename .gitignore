@@ -11,7 +11,8 @@ books/
 data/
 *.epub
 *.pdf
-!tests/fixtures/*
+!pdf/*.pdf
+!library/**/*.epub
 
 # أسرار
 .env

@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from .config import load_config
@@ -21,7 +22,8 @@ def save(path: Path, data: dict) -> None:
     os.replace(tmp, path)  # انقطاع الجلسة أثناء الحفظ لا يتلف ما سبق
 
 
-def run(pdf_path: Path, out: Path, processor: Processor, engine="auto", manuscript=False, first=1, last=None) -> int:
+def run(pdf_path: Path, out: Path, processor: Processor, engine="auto", manuscript=False, first=1, last=None,
+        deadline: float | None = None) -> int:
     import pypdfium2 as pdfium
 
     data = {"format": "khizana-ocr/1", "pages": []}
@@ -34,6 +36,9 @@ def run(pdf_path: Path, out: Path, processor: Processor, engine="auto", manuscri
     for n in range(first, last + 1):
         if n in done:
             continue
+        if deadline and time.monotonic() > deadline:
+            print("انتهى الوقت المتاح. حُفظ ما أُنجز.")
+            break
         page = pdf[n - 1]
         w, h = page.get_size()
         image = page.render(scale=(4e6 / (w * h)) ** 0.5).to_pil().convert("RGB")

@@ -71,6 +71,28 @@ export async function importFiles(list, extra = {}) {
   return added
 }
 
+/** كتب الموقع المنشورة معه. التطبيق المثبّت على الجهاز ليس فيه هذا الفهرس، فيعيد null */
+let site
+export const siteBooks = () => site ??= location.protocol.startsWith('http')
+  ? fetch('./library/index.json').then(r => r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : null).catch(() => null) : Promise.resolve(null)
+
+/** ينزّل كتاباً من الموقع مرة واحدة، ثم يُقرأ دون إنترنت. موضع القراءة يبقى عند تحديث الكتاب */
+export async function openSiteBook(b) {
+  const id = `site-${b.id}`, have = await db.book(id)
+  if (have?.version === b.version) return id
+  const file = async name => { const r = await fetch(`./library/${b.id}/${name}?v=${b.version}`); if (!r.ok) throw new Error('missing'); return r.blob() }
+  try {
+    const [epub, cover] = await Promise.all([file('book.epub'), b.cover ? file('cover.jpg').catch(() => null) : null])
+    navigator.storage?.persist?.()
+    await db.addBook({ progress: 0, addedAt: Date.now(), ...have, id, format: 'epub', title: b.title, author: b.author, cover, version: b.version, site: true }, [epub])
+  } catch (e) {
+    if (have) return id // النسخة المحفوظة تكفي عند انقطاع الشبكة
+    console.error(e)
+    throw new Error('تعذّر تنزيل الكتاب. تحقق من الاتصال وأعد المحاولة.')
+  }
+  return id
+}
+
 // غلاف على هيئة تجليد التراث (إطار وشمسة) لكل كتاب بلا غلاف
 const LEATHERS = ['#1e4a40', '#6b2320', '#23395b', '#4a3420', '#3c2b4f', '#2f3b34']
 const LOBES = 'M50 44c5 9 14 10 17 19 3 7-1 11-1 17s4 10 1 17c-3 9-12 10-17 19-5-9-14-10-17-19-3-7 1-11 1-17s-4-10-1-17c3-9 12-10 17-19z'
@@ -81,6 +103,7 @@ export function ornament() {
   return el
 }
 export function coverOf(book) {
+  if (typeof book.cover === 'string') return h('img', { class: 'cover', src: book.cover, alt: '', loading: 'lazy' })
   if (book.cover) {
     const url = URL.createObjectURL(book.cover)
     return h('img', { class: 'cover', src: url, alt: '', onload: () => URL.revokeObjectURL(url) })

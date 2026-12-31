@@ -8,7 +8,7 @@ import { PAGES, count, normalize, num, percent } from './arabic.js'
 import * as db from './db.js'
 import { dialog, download, h, icon, iconButton, pickFiles, toast } from './dom.js'
 import { convertDialog, saveBook } from './convert.js'
-import { coverOf, importFiles, ornament } from './library.js'
+import { coverOf, importFiles, openSiteBook, ornament, siteBooks } from './library.js'
 import { FLAGS, STATUS, batch, install, status } from './ocr.js'
 import { openReader } from './reader.js'
 
@@ -21,9 +21,10 @@ if (link) { db.settings.set({ token: link[1], server: '' }); history.replaceStat
 
 const ROUTES = [['', 'shelf', 'المكتبة'], ['review', 'flag', 'المراجعة'], ['settings', 'gear', 'الإعدادات']]
 /** الهيكل المشترك: شريط جانبي على الشاشات الواسعة، وسفلي على الهاتف */
+let hosted = false // موقع القراءة المنشور: لا خدمة استخراج فيه، فنخفي ما يحتاجها
 const frame = (current, ...content) => h('div', { class: 'frame' },
   h('nav', { class: 'side', 'aria-label': 'أقسام التطبيق' }, h('a', { href: '#/', class: 'brand' }, 'خِزانة'),
-    ROUTES.map(([r, i, label]) => h('a', { href: `#/${r}`, 'aria-current': r === current && 'page' }, icon(i), label)), ornament()),
+    ROUTES.filter(([r]) => !hosted || r !== 'review').map(([r, i, label]) => h('a', { href: `#/${r}`, 'aria-current': r === current && 'page' }, icon(i), label)), ornament()),
   h('main', { class: 'page' }, content))
 
 const addButton = () => h('button', { type: 'button', class: 'main', onclick: add }, icon('plus'), 'أضف كتاباً')
@@ -35,8 +36,8 @@ async function add() {
 const KINDS = { all: 'الكل', epub: 'كتب نصية', scan: 'كتب مصورة' }
 let kind = 'all'
 async function library() {
-  const [all, pages] = await Promise.all([db.books(), db.pageCounts()])
-  if (!all.length) return frame('', h('section', { class: 'empty' }, coverOf({ title: 'كتابك الأول' }),
+  const [all, pages, site] = await Promise.all([db.books(), db.pageCounts(), siteBooks()])
+  if (!all.length && !site?.length) return frame('', h('section', { class: 'empty' }, coverOf({ title: 'كتابك الأول' }),
     h('div', {}, h('h1', {}, 'أضف أول كتاب إلى خزانتك'),
       h('p', {}, 'افتح كتاب EPUB واقرأه مباشرة، أو أضف كتاباً مصوراً (PDF أو صور صفحات) ليحوّله التطبيق إلى كتاب نصي مريح. كتبك تبقى على جهازك.'), addButton())))
 
@@ -47,8 +48,8 @@ async function library() {
     const scan = b.format !== 'epub', done = pages.get(b.id) ?? 0, made = scan && all.find(x => x.convertedFrom === b.id)
     return h('article', { class: 'book' },
       h('a', { href: `#/book/${b.id}` }, coverOf(b), h('strong', {}, b.title), b.author && h('span', { class: 'author' }, b.author)),
-      h('p', { class: 'facts' }, scan ? `${count(b.pages, PAGES)}${done ? `، استُخرج نص ${num(done)}` : ''}` : b.convertedFrom ? 'محوّل من كتاب مصور' : 'كتاب نصي'),
-      scan && !made && h('button', { type: 'button', onclick: () => convertDialog(b) }, 'حوّل إلى EPUB'),
+      h('p', { class: 'facts' }, scan ? `${count(b.pages, PAGES)}${done ? `، استُخرج نص ${num(done)}` : ''}` : b.convertedFrom ? 'محوّل من كتاب مصور' : b.site ? 'محفوظ على جهازك' : 'كتاب نصي'),
+      scan && !made && !site && h('button', { type: 'button', onclick: () => convertDialog(b) }, 'حوّل إلى EPUB'),
       made && h('a', { class: 'button', href: `#/book/${made.id}` }, 'اقرأ نسخة EPUB'),
       iconButton('more', `خيارات ${b.title}`, () => edit(b), { class: 'icon menu' }))
   }
@@ -59,14 +60,26 @@ async function library() {
     grid.replaceChildren(...(list.length ? list.map(card) : [h('p', { class: 'hint' }, want ? 'لا يوجد كتاب بهذا الاسم.' : 'لا توجد كتب من هذا النوع بعد.')]))
   }
   draw()
+  const fresh = (site ?? []).filter(b => !all.some(x => x.id === `site-${b.id}`))
+  const siteCard = b => {
+    const go = h('button', { type: 'button', class: 'cover-button', onclick: async () => {
+      go.disabled = true
+      facts.textContent = 'يجري التنزيل…'
+      try { location.hash = `#/book/${await openSiteBook(b)}` } catch (e) { toast(e.message, true); go.disabled = false; facts.textContent = about }
+    } }, coverOf({ title: b.title, cover: b.cover ? `./library/${b.id}/cover.jpg?v=${b.version}` : null }), h('strong', {}, b.title), b.author && h('span', { class: 'author' }, b.author))
+    const about = [count(b.pages, PAGES), `${num(Math.max(0.1, +(b.size / 1e6).toFixed(1)))} ميغابايت`, b.done < b.pages && `جاهز منه ${num(b.done)}`, b.manuscript && 'مخطوط غير محقق'].filter(Boolean).join('، ')
+    const facts = h('p', { class: 'facts' }, about)
+    return h('article', { class: 'book' }, go, facts)
+  }
   return frame('',
-    h('header', { class: 'top' }, h('h1', {}, 'المكتبة'), search, addButton()),
+    h('header', { class: 'top' }, h('h1', {}, 'المكتبة'), all.length > 0 && search, addButton()),
     last && h('section', { class: 'resume' }, h('a', { href: `#/book/${last.id}`, tabindex: '-1', 'aria-hidden': 'true' }, coverOf(last)),
       h('div', {}, h('h2', {}, last.title), last.author && h('p', { class: 'author' }, last.author),
         h('div', { class: 'bar' }, h('i', { style: `width:${last.progress * 100}%` })),
         h('p', { class: 'facts' }, last.progress >= 0.995 ? 'أنهيت هذا الكتاب' : `قرأت ${percent(last.progress)} منه`),
         h('a', { class: 'button main', href: `#/book/${last.id}` }, 'تابع القراءة'))),
-    tabs, grid)
+    fresh.length > 0 && h('section', {}, h('h2', {}, 'كتب الموقع'), h('p', { class: 'lead' }, 'اختر كتاباً لتقرأه. يُحفظ على جهازك، فتقرؤه بعدها دون إنترنت.'), h('div', { class: 'shelf' }, fresh.map(siteCard))),
+    all.length > 0 && [site && h('h2', {}, 'كتبي'), tabs, grid])
 }
 
 async function edit(b) {
@@ -142,9 +155,9 @@ async function settingsPage() {
     if (loop) setTimeout(() => engines.isConnected && check(true), 2500)
   }
   draw(null)
-  setTimeout(() => check(true))
+  if (!hosted) setTimeout(() => check(true))
   return frame('settings', h('header', { class: 'top' }, h('h1', {}, 'الإعدادات')),
-    h('section', { class: 'narrow' }, h('h2', {}, 'محرك استخراج النص'), h('p', { class: 'lead' }, 'يحوّل صور الصفحات إلى نص. القراءة نفسها لا تحتاجه.'), engines, note,
+    !hosted && h('section', { class: 'narrow' }, h('h2', {}, 'محرك استخراج النص'), h('p', { class: 'lead' }, 'يحوّل صور الصفحات إلى نص. القراءة نفسها لا تحتاجه.'), engines, note,
       h('details', {}, h('summary', {}, 'ربط الهاتف أو جهاز آخر'), h('div', { class: 'form' },
         h('label', {}, 'عنوان الخدمة', server, h('small', {}, 'اتركه فارغاً إذا كانت الخدمة تعمل على هذا الجهاز نفسه.')),
         h('label', {}, 'رمز الربط', token, h('small', {}, 'يظهر في نافذة الخدمة عند تشغيلها.')),
@@ -188,6 +201,8 @@ batch.addEventListener('change', () => {
 
 async function route() {
   const mine = ++visit
+  hosted = !!await siteBooks()
+  if (mine !== visit) return
   leave?.(); leave = null
   const [, name, id, pageNo] = location.hash.split('/')
   document.title = 'خِزانة'
