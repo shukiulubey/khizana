@@ -9,6 +9,8 @@ const long = 'هذا سطر طويل من نص الكتاب يملأ عرض ال
 test('ترتيب القراءة: الأرقام والأقواس واللاتيني', () => {
   assert.equal(logical('ةنس ١٣٠٠ (قالوب)'), '(بولاق) ١٣٠٠ سنة')
   assert.equal(logical('PDF فلم'), 'ملف PDF')
+  assert.equal(logical('(ـه ١٣٢٤-١٢٦٢)'), '(١٢٦٢-١٣٢٤ هـ)')
+  assert.equal(logical('٣٫٥ ةبسن'), 'نسبة ٣٫٥')
 })
 test('فك CTC يدمج التكرار ويتجاوز الفراغ', () => {
   const hot = [1, 1, 0, 1, 2, 2], p = new Float32Array(18).fill(-9)
@@ -55,4 +57,9 @@ test('روابط archive.org بأشكالها تقود إلى المسار ال�
     assert.equal(await resolveLink(u), 'https://archive.org/cors/abc/x%20y.pdf')
   assert.equal(await resolveLink('https://notarchive.org/details/a'), 'https://notarchive.org/details/a')
   await assert.rejects(resolveLink('javascript:alert(1)'))
+})
+test('ثلاثة أبيات بين النثر، والفراغ بين الشطرين ضيق', () => {
+  const v = [['أيهجرني قومي عفا الله عنهم', 'إلى لغة لم تتصل برواة'], ['سرت لوثة الإفرنج فيها كما سرى', 'لعاب الأفاعي في مسيل فرات'], ['فجاءت كثوب ضم سبعين رقعة', 'مشكلة الألوان مختلفات']]
+  const lines = [L(long, 100), L(long, 150), ...v.flatMap(([a, b], i) => [L(a, 200 + i * 50, 520, 870), L(b, 203 + i * 50, 150, 509)]), L(long, 350), L(long, 400)]
+  assert.equal(pageBlocks(lines, 1400).filter(x => x.type === 'verse').length, 3)
 })

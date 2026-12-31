@@ -2,21 +2,25 @@
 import { median } from './image.js'
 
 const MIRROR = Object.fromEntries('()[]{}<>«»‹›'.match(/../g).flatMap(([a, b]) => [[a, b], [b, a]]))
-const LTR = /[\p{Script=Latin}\p{Script=Greek}0-9٠-٩۰-۹]/u, RTL = /[\p{Script=Arabic}]/u
+// كلمة لاتينية وما يتصل بها، أو عدد. الشرطة بين عددين عربيين لا تصلهما: ١٢٦٢-١٣٢٤ يُطبع أولهما يميناً
+const ISLAND = /[\p{Script=Latin}\p{Script=Greek}](?:[^\p{Script=Arabic}]*[\p{Script=Latin}\p{Script=Greek}0-9])?|[0-9٠-٩۰-۹]+(?:[.,:/٫٬][0-9٠-٩۰-۹]+)*/gu
 
-/** النموذج يقرأ السطر من اليسار إلى اليمين. نعيده إلى ترتيب القراءة، والأرقام والكلمات اللاتينية تبقى بترتيبها */
+/** النموذج يقرأ السطر من اليسار إلى اليمين. نعيده إلى ترتيب القراءة، والأعداد والكلمات اللاتينية تبقى بترتيبها */
 export function logical(visual) {
-  const s = [...visual], kind = s.map(c => LTR.test(c) ? 1 : RTL.test(c) ? 2 : 0), out = []
-  if (!kind.includes(2) && /[a-z]/i.test(visual)) return visual
-  for (let i = 0; i < s.length;) {
-    if (kind[i] !== 1) { out.push(MIRROR[s[i]] ?? s[i]); i++; continue }
-    let last = i
-    for (let j = i; j < s.length && kind[j] !== 2; j++) if (kind[j] === 1) last = j
-    const open = () => { let n = 0; for (let j = i; j <= last; j++) n += '([{'.includes(s[j]) - ')]}'.includes(s[j]); return n }
-    while (last + 1 < s.length && ')]}'.includes(s[last + 1]) && open() > 0) last++
-    out.push(s.slice(i, last + 1).join(''))
-    i = last + 1
+  if (!/(?![٠-٩۰-۹])\p{Script=Arabic}/u.test(visual) && /[a-z]/i.test(visual)) return visual
+  const out = []
+  let at = 0
+  const flip = s => { for (const c of s) out.push(MIRROR[c] ?? c) }
+  for (const m of visual.matchAll(ISLAND)) {
+    if (m.index < at) continue
+    flip(visual.slice(at, m.index))
+    let text = m[0], end = m.index + text.length
+    const open = () => [...text].reduce((n, c) => n + '([{'.includes(c) - ')]}'.includes(c), 0)
+    while (end < visual.length && ')]}'.includes(visual[end]) && open() > 0) text += visual[end++]
+    out.push(text)
+    at = end
   }
+  flip(visual.slice(at))
   return out.reverse().join('')
 }
 
@@ -38,7 +42,7 @@ const NUMBER = /^[\s\-–—_.*]*[0-9٠-٩۰-۹]{1,4}[\s\-–—_.*]*$/
 const NOTE = /^\s*[(\[⦗]?\s*([0-9٠-٩۰-۹]{1,2}|\*)\s*[)\]⦘ـ\-–]/
 const ITEM = /^[0-9٠-٩۰-۹]{1,4}\s*\p{Script=Arabic}/u
 const FULL = /[.؟!:؛»)\]۔]\s*$/
-const rhyme = s => s.replace(MARKS, '').replace(/[ىي]/g, 'ي').match(/\p{Script=Arabic}(?=[^\p{L}]*$)/u)?.[0]
+const rhyme = s => s.replace(MARKS, '').replace(/ى/g, 'ي').replace(/ة/g, 'ت').match(/\p{Script=Arabic}(?=[^\p{L}]*$)/u)?.[0]
 const cy = l => (l.box[1] + l.box[3]) / 2
 
 function rowsOf(lines, hm) {
@@ -53,9 +57,9 @@ function rowsOf(lines, hm) {
 
 /** أبيات الشعر: صفوف من شطرين بينهما فراغ في الموضع نفسه، ولها قافية */
 function verses(rows, hm) {
-  const two = rows.filter(r => r.lines.length === 2 && r.lines[0].box[0] - r.lines[1].box[2] > 0.8 * hm
-    && r.lines.every(l => letters(l.text) >= 5))
-  if (two.length < 2) return new Set()
+  const space = r => r.lines[0].box[0] - r.lines[1].box[2]
+  const two = rows.filter(r => r.lines.length === 2 && space(r) > 0.25 * hm && r.lines.every(l => letters(l.text) >= 5))
+  if (two.length < 2 || two.length < 3 && two.some(r => space(r) < 0.8 * hm)) return new Set()
   const gap = r => (r.lines[0].box[0] + r.lines[1].box[2]) / 2, mid = median(two.map(gap))
   const found = two.filter(r => Math.abs(gap(r) - mid) < 2.5 * hm)
   const width = l => l.box[2] - l.box[0], even = found.filter(r => { const [a, b] = r.lines.map(width); return Math.min(a, b) / Math.max(a, b) > 0.62 })
