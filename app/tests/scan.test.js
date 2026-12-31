@@ -49,3 +49,10 @@ test('الترويسة المتكررة تُحذف وعنوان الفصل يب�
   const out = dropHeaders([p('كتاب الطهارة'), p('كتاب الطهاره'), p('باب المياه وأحكامها'), p('كتاب الطهارة')])
   assert.deepEqual(out.map(x => x.blocks.length), [1, 1, 2, 1])
 })
+test('روابط archive.org بأشكالها تقود إلى المسار المسموح', async () => {
+  const { resolveLink } = await import('../src/add.js')
+  for (const u of ['https://dn721906.ca.archive.org/0/items/abc/x%20y.pdf', 'https://ia600704.us.archive.org/35/items/abc/x%20y.pdf', 'https://archive.org/download/abc/x%20y.pdf'])
+    assert.equal(await resolveLink(u), 'https://archive.org/cors/abc/x%20y.pdf')
+  assert.equal(await resolveLink('https://notarchive.org/details/a'), 'https://notarchive.org/details/a')
+  await assert.rejects(resolveLink('javascript:alert(1)'))
+})

@@ -40,13 +40,13 @@ export function toast(message, isError = false) {
   setTimeout(() => t.remove(), isError ? 7000 : 3500)
 }
 
-export function dialog(title, body, actions = []) {
+export function dialog(title, body, actions = [], close = actions.length ? 'إلغاء' : 'إغلاق') {
   return new Promise(resolve => {
     const d = h('dialog', { onclose: () => { d.remove(); resolve(d.returnValue || null) } },
       h('h2', {}, title), body,
       h('div', { class: 'actions' },
         actions.map(a => h('button', { type: 'button', class: a.class ?? '', onclick: () => d.close(a.value) }, a.label)),
-        h('button', { type: 'button', class: 'quiet', onclick: () => d.close('') }, actions.length ? 'إلغاء' : 'إغلاق')))
+        h('button', { type: 'button', class: 'quiet', onclick: () => d.close('') }, close)))
     document.body.append(d)
     d.showModal()
   })

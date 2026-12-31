@@ -29,11 +29,16 @@ class Handler(SimpleHTTPRequestHandler):
             if state["parts"] == 3:  # انقطاع أثناء التنزيل
                 return self.connection.close()
         if self.path == "/scan.pdf":
-            self.send_response(200)
+            data = scan.read_bytes()
+            start = int((self.headers.get("Range") or "bytes=0-")[6:-1])
+            self.send_response(206 if start else 200)
             self.send_header("Content-Type", "application/pdf")
-            self.send_header("Content-Length", str(scan.stat().st_size))
+            self.send_header("Content-Length", str(len(data) - start))
             self.end_headers()
-            return self.wfile.write(scan.read_bytes())
+            if start:
+                return self.wfile.write(data[start:])
+            self.wfile.write(data[:len(data) // 2])  # انقطاع في منتصف الكتاب
+            return self.connection.close()
         super().do_GET()
 
     def log_message(self, *a): ...
@@ -85,7 +90,10 @@ with sync_playwright() as pw:
     pg.get_by_role("button", name="أضف كتاباً").click()
     pg.get_by_label("رابط الكتاب").fill(f"{url}/scan.pdf")
     pg.get_by_role("button", name="أضف من الرابط").click()
-    expect(pg.get_by_text("أول مرة فقط")).to_be_visible(timeout=20000)
+    try:
+        expect(pg.get_by_text("أول مرة فقط")).to_be_visible(timeout=20000)
+    except AssertionError:
+        raise SystemExit("لم يُضف الكتاب: " + pg.locator("body").inner_text()[-400:])
     pg.screenshot(path=shots / "device-3.png")
     t = time.time()
     pg.get_by_role("button", name="ابدأ التحويل").click()
