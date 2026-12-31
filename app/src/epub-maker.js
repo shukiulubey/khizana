@@ -51,7 +51,7 @@ ${body}
 /** تصحيح القارئ نص حر: كل سطر فقرة */
 const blocksOf = p => p.edited != null
   ? p.edited.split('\n').filter(l => l.trim()).map(text => ({ type: 'text', text: text.trim() }))
-  : p.blocks.map(b => b.type === 'heading' && (b.text.match(/\p{L}/gu) ?? []).length < 4 ? { ...b, type: 'text' } : b) // حرف أو حرفان: شائبة قراءة لا عنوان
+  : p.blocks.map(b => b.type === 'heading' && (b.text.match(/\p{L}/gu) ?? []).length < 3 ? { ...b, type: 'text' } : b) // حرف أو حرفان: شائبة قراءة لا عنوان
 
 /** يرتب الكتل في فصول. الفصل يبدأ عند عنوان، وإن خلا الكتاب من العناوين فكل عشرين صفحة جزء */
 export function chapters(records) {
